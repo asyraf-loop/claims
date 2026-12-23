@@ -17,13 +17,14 @@ type Claim = {
   estimatedLoss: number;
   approvedAmount: number | null;
   officer: string | null;
+  assigneeLabel: string | null;
   updatedAt: string;
 };
 type HistoryEntry = { occurredAt: string; eventType: string; actor: string; note: string | null };
-type Detail = Claim & { history: HistoryEntry[] };
+type Detail = Claim & { history: HistoryEntry[]; reassignmentAvailable: boolean };
 type Summary = {
   byStatus: Record<Status, number>;
-  openWorkload: { officer: string | null; total: number }[];
+  openWorkload: { officer: string | null; label: string | null; total: number }[];
   outstandingExposure: { currency: string; amount: number }[];
 };
 type Chart = {
@@ -57,12 +58,26 @@ class ClaimsApp {
   readonly authMode = signal<AuthMode>('login');
   readonly legacyAccess = signal(false);
   readonly issuedRecovery = signal('');
-  readonly officerView = signal<'queue' | 'dashboard'>('queue');
+  readonly officerView = signal<'overview' | 'queue' | 'dashboard'>('overview');
   readonly chart = signal<Chart | null>(null);
   readonly chartCurrency = signal('MYR');
   readonly creating = signal(false);
   readonly action = signal<'request' | 'respond' | 'decision' | null>(null);
   readonly isOfficer = computed(() => this.user()?.role === 'OFFICER');
+  readonly statusFilter = signal<Status | 'ALL'>('ALL');
+  readonly search = signal('');
+  readonly visibleClaims = computed(() => {
+    if (this.isOfficer() && this.officerView() === 'overview') return this.claims().slice(0, 6);
+    const match = this.search().trim().toLowerCase();
+    const status = this.statusFilter();
+    return this.claims().filter(claim => (status === 'ALL' || claim.status === status)
+      && (!match || [claim.id, claim.description, this.labels[claim.type]]
+        .some(value => value.toLowerCase().includes(match))));
+  });
+  readonly openCount = computed(() => {
+    const counts = this.summary()?.byStatus;
+    return counts ? counts.SUBMITTED + counts.IN_REVIEW + counts.AWAITING_INFORMATION : 0;
+  });
   readonly statuses: Status[] = ['SUBMITTED', 'IN_REVIEW', 'AWAITING_INFORMATION', 'SETTLED', 'REJECTED'];
   readonly currencies = ['MYR', 'SGD', 'HKD', 'AUD', 'THB', 'IDR'];
   readonly labels: Record<string, string> = {
@@ -170,7 +185,9 @@ class ClaimsApp {
     this.creating.set(false);
     this.action.set(null);
     this.chart.set(null);
-    this.officerView.set('queue');
+    this.officerView.set('overview');
+    this.statusFilter.set('ALL');
+    this.search.set('');
     this.chartFilter = this.emptyFilter();
     this.appliedFilter = this.emptyFilter();
     this.chartCurrency.set('MYR');
@@ -198,13 +215,8 @@ class ClaimsApp {
       this.selected.set(await this.api<Detail>('/claims/' + id));
       this.creating.set(false);
       this.action.set(null);
-      const fromDashboard = this.officerView() === 'dashboard';
-      this.officerView.set('queue');
-      if (fromDashboard) {
-        requestAnimationFrame(() => {
-          document.getElementById('claim-detail-title')?.focus();
-        });
-      }
+      if (this.isOfficer()) this.officerView.set('queue');
+      requestAnimationFrame(() => document.getElementById('claim-detail-title')?.focus());
     });
   }
 
@@ -213,6 +225,12 @@ class ClaimsApp {
       await this.loadChart(this.appliedFilter, this.chart()?.page ?? 0);
       this.officerView.set('dashboard');
     });
+  }
+
+  showOverview() {
+    this.selected.set(null);
+    this.action.set(null);
+    this.officerView.set('overview');
   }
 
   applyChartFilter() {
@@ -246,6 +264,11 @@ class ClaimsApp {
     this.action.set(null);
     this.error.set('');
     this.notice.set('');
+  }
+
+  showMyClaims() {
+    this.creating.set(false);
+    this.action.set(null);
   }
 
   file() {
@@ -351,6 +374,7 @@ class ClaimsApp {
         401: 'Sign in again to continue.',
         403: 'This account cannot perform that action.',
         404: 'The claim could not be found.',
+        429: 'Too many attempts. Wait one minute and try again.',
         502: 'Could not reach the claims service.',
       };
       throw new ApiError(response.status, problem?.errors?.join('. ') || problem?.detail || messages[response.status]

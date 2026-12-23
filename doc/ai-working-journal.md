@@ -36,3 +36,12 @@
 - **Prompt.** The candidate preferred email over username for accounts.
 - **AI choice.** Use a unique email address for registration, sign-in, and recovery. Keep the internal claim owner stable. Existing claimant accounts can attach an email after signing in and confirming their current password. Password recovery still uses the saved code.
 - **Verification.** Nine backend tests passed, including keeping claim access after linking an email to a legacy account. Angular built successfully. Chromium verified registration, sign-in, recovery, and the existing claim flow. The database migration preserved the existing claim in the Windows-local demo.
+
+## Workspace and security review
+
+- **Prompt.** Remove shared demo entry points, improve navigation and role labels, and put officer metrics above the incident queue. Validate the security controls and document first officer setup.
+- **AI choice.** Officers get separate Overview, Claims queue, and Claim amounts pages. The overview puts active totals, decisions, and exposure above the recent incidents. The claims list supports search and status filters.
+- **AI choice.** Retire shared accounts while preserving claims. A local command provisions officers using a private, expiring activation file. Self-registration remains claimant-only.
+- **Review changes.** Preserve historical attribution for staff while omitting staff identifiers from claimant responses. Focus the opened claim on narrow screens and test the takeover of an open claim after its officer is disabled.
+- **Security checks.** Keep session and CSRF protection, cap authentication attempts, strengthen local browser headers, and raise the new-password minimum. Advisory scans found issues in the old dependency sets. Angular 22 and Spring Boot 4 removed the findings in the rerun. The H2 version stayed fixed to preserve file compatibility.
+- **Verification.** Thirteen API tests passed. Chromium verified officer activation, the signed-in role and menu, overview counts, queue search, chart drill-down, the original claims flow, cookie flags, security headers, plain-text rendering, and mobile layout. Windows reached the updated app, and the previous claim remained in the local database.

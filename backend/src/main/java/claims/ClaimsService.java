@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -23,9 +24,11 @@ class ClaimsService {
             Claim.Status.SUBMITTED, Claim.Status.IN_REVIEW, Claim.Status.AWAITING_INFORMATION);
 
     private final ClaimRepository claims;
+    private final Accounts accounts;
 
-    ClaimsService(ClaimRepository claims) {
+    ClaimsService(ClaimRepository claims, Accounts accounts) {
         this.claims = claims;
+        this.accounts = accounts;
     }
 
     static boolean isOfficer(Authentication user) {
@@ -33,47 +36,51 @@ class ClaimsService {
     }
 
     List<ClaimViews.Item> list(Authentication user) {
-        List<Claim> visibleClaims = isOfficer(user) ? claims.findAllByOrderByUpdatedAtDescIdDesc()
+        boolean staff = isOfficer(user);
+        var officers = staff ? accounts.officers(false) : Map.<String, String>of();
+        List<Claim> visibleClaims = staff ? claims.findAllByOrderByUpdatedAtDescIdDesc()
                 : claims.findByClaimantOrderByUpdatedAtDescIdDesc(user.getName());
-        return visibleClaims.stream().map(ClaimViews.Item::from).toList();
+        return visibleClaims.stream().map(claim -> ClaimViews.Item.from(claim,
+                staff ? label(claim.officer, officers) : publicLabel(claim), staff)).toList();
     }
 
     ClaimViews.Detail detail(UUID id, Authentication user) {
-        return ClaimViews.Detail.from(isOfficer(user) ? find(id) : owned(id, user.getName()));
+        return isOfficer(user) ? staffDetail(find(id)) : claimantDetail(owned(id, user.getName()));
     }
 
     @Transactional
     ClaimViews.Detail file(String claimant, Claim.Type type, LocalDate date, String description,
                            String currency, BigDecimal estimate) {
-        return ClaimViews.Detail.from(claims.save(new Claim(claimant, type, date, description.strip(), currency, estimate)));
+        return claimantDetail(claims.save(new Claim(claimant, type, date, description.strip(), currency, estimate)));
     }
 
     @Transactional
     ClaimViews.Detail assign(UUID id, String officer) {
         Claim claim = find(id);
-        claim.assign(officer);
-        return ClaimViews.Detail.from(claim);
+        var officers = accounts.officers(false);
+        claim.assign(officer, inactiveAssignment(claim, officers));
+        return staffDetail(claim, officers);
     }
 
     @Transactional
     ClaimViews.Detail requestInformation(UUID id, String officer, String note) {
         Claim claim = find(id);
         claim.requestInformation(officer, note.strip());
-        return ClaimViews.Detail.from(claim);
+        return staffDetail(claim);
     }
 
     @Transactional
     ClaimViews.Detail respond(UUID id, String claimant, String note) {
         Claim claim = owned(id, claimant);
         claim.respond(claimant, note.strip());
-        return ClaimViews.Detail.from(claim);
+        return claimantDetail(claim);
     }
 
     @Transactional
     ClaimViews.Detail decide(UUID id, String officer, boolean settle, BigDecimal amount, String note) {
         Claim claim = find(id);
         claim.decide(officer, settle, amount, note.strip());
-        return ClaimViews.Detail.from(claim);
+        return staffDetail(claim);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -83,11 +90,37 @@ class ClaimsService {
             counts.put(status, 0L);
         }
         claims.countByStatus().forEach(row -> counts.put(row.getStatus(), row.getTotal()));
+        var officers = accounts.officers(false);
         var workload = claims.countOpenByOfficer(OPEN).stream()
-                .map(row -> new ClaimViews.Workload(row.getOfficer(), row.getTotal())).toList();
+                .map(row -> new ClaimViews.Workload(row.getOfficer(), label(row.getOfficer(), officers), row.getTotal())).toList();
         var exposure = claims.sumOpenExposure(OPEN).stream()
                 .map(row -> new ClaimViews.Exposure(row.getCurrency(), row.getAmount())).toList();
         return new ClaimViews.Summary(counts, workload, exposure);
+    }
+
+    private ClaimViews.Detail staffDetail(Claim claim) {
+        return staffDetail(claim, accounts.officers(false));
+    }
+
+    private ClaimViews.Detail staffDetail(Claim claim, Map<String, String> officers) {
+        return ClaimViews.Detail.from(claim, label(claim.officer, officers), inactiveAssignment(claim, officers),
+                accounts.officers(true), true);
+    }
+
+    private static ClaimViews.Detail claimantDetail(Claim claim) {
+        return ClaimViews.Detail.from(claim, publicLabel(claim), false, Map.of(), false);
+    }
+
+    private static String publicLabel(Claim claim) {
+        return claim.officer == null ? null : "Claims officer";
+    }
+
+    private static String label(String officer, Map<String, String> officers) {
+        return officer == null ? null : officers.getOrDefault(officer, "Former officer");
+    }
+
+    private static boolean inactiveAssignment(Claim claim, Map<String, String> officers) {
+        return claim.canReassign() && !officers.containsKey(claim.officer);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

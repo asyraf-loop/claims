@@ -15,6 +15,7 @@
             "index": "src/index.html",
             "tsConfig": "tsconfig.json",
             "styles": ["src/styles.css"],
+            "optimization": { "styles": { "inlineCritical": false } },
             "outputPath": "dist/claims"
           }
         },
@@ -22,7 +23,13 @@
           "builder": "@angular/build:dev-server",
           "options": {
             "buildTarget": "claims:build",
-            "proxyConfig": "proxy.conf.json"
+            "proxyConfig": "proxy.conf.json",
+            "headers": {
+              "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+              "X-Content-Type-Options": "nosniff",
+              "X-Frame-Options": "DENY",
+              "Referrer-Policy": "no-referrer"
+            }
           }
         }
       }

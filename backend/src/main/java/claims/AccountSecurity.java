@@ -6,25 +6,21 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.crypto.factory.PasswordEncoderFactories;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.Clock;
 
 @Configuration
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class AccountSecurity {
-    @Bean
-    PasswordEncoder passwordEncoder() {
-        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
-    }
-
     @Bean
     SecurityFilterChain security(HttpSecurity http, Accounts accounts) throws Exception {
         return http
@@ -35,7 +31,7 @@ class AccountSecurity {
                         .requestMatchers(HttpMethod.POST, "/api/claims", "/api/claims/*/respond").hasRole("CLAIMANT")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
-                .httpBasic(Customizer.withDefaults())
+                .requestCache(cache -> cache.disable())
                 .formLogin(login -> login.loginProcessingUrl("/api/auth/login")
                         .successHandler((request, response, user) -> response.setStatus(204))
                         .failureHandler((request, response, failure) -> response.setStatus(401)))
@@ -43,6 +39,9 @@ class AccountSecurity {
                         .authenticationEntryPoint((request, response, failure) -> response.setStatus(401)))
                 .logout(logout -> logout.logoutUrl("/api/auth/logout")
                         .logoutSuccessHandler((request, response, user) -> response.setStatus(204)))
+                .headers(headers -> headers.contentTypeOptions(options -> {})
+                        .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'")))
+                .addFilterAfter(new AuthAttemptLimit(Clock.systemUTC()), CsrfFilter.class)
                 .addFilterBefore(new CredentialVersionFilter(accounts), AuthorizationFilter.class)
                 .build();
     }

@@ -12,10 +12,11 @@ final class ClaimViews {
 
     record Item(UUID id, Claim.Type type, LocalDate incidentDate, String description, Claim.Status status,
                 String currency, BigDecimal estimatedLoss, BigDecimal approvedAmount, String officer,
-                Instant updatedAt) {
-        static Item from(Claim claim) {
+                Instant updatedAt, String assigneeLabel) {
+        static Item from(Claim claim, String assigneeLabel, boolean staff) {
             return new Item(claim.id, claim.type, claim.incidentDate, claim.description, claim.status,
-                    claim.currency, claim.estimatedLoss, claim.approvedAmount, claim.officer, claim.updatedAt);
+                    claim.currency, claim.estimatedLoss, claim.approvedAmount, staff ? claim.officer : null,
+                    claim.updatedAt, assigneeLabel);
         }
     }
 
@@ -23,17 +24,20 @@ final class ClaimViews {
 
     record Detail(UUID id, Claim.Type type, LocalDate incidentDate, String description, Claim.Status status,
                   String currency, BigDecimal estimatedLoss, BigDecimal approvedAmount, String officer,
-                  Instant updatedAt, List<Event> history) {
-        static Detail from(Claim claim) {
+                  Instant updatedAt, String assigneeLabel, boolean reassignmentAvailable, List<Event> history) {
+        static Detail from(Claim claim, String assigneeLabel, boolean reassignmentAvailable,
+                           Map<String, String> officerLabels, boolean staff) {
             var history = claim.history.stream()
                     .map(entry -> new Event(entry.occurredAt, entry.eventType,
-                            entry.actor.equals(claim.claimant) ? "Claimant" : entry.actor, entry.note)).toList();
+                            entry.actor.equals(claim.claimant) ? "Claimant"
+                                    : officerLabels.getOrDefault(entry.actor, "Claims officer"), entry.note)).toList();
             return new Detail(claim.id, claim.type, claim.incidentDate, claim.description, claim.status,
-                    claim.currency, claim.estimatedLoss, claim.approvedAmount, claim.officer, claim.updatedAt, history);
+                    claim.currency, claim.estimatedLoss, claim.approvedAmount, staff ? claim.officer : null, claim.updatedAt,
+                    assigneeLabel, reassignmentAvailable, history);
         }
     }
 
-    record Workload(String officer, long total) {}
+    record Workload(String officer, String label, long total) {}
     record Exposure(String currency, BigDecimal amount) {}
     record Summary(Map<Claim.Status, Long> byStatus, List<Workload> openWorkload, List<Exposure> outstandingExposure) {}
     record Estimate(UUID id, Claim.Type type, LocalDate incidentDate, Claim.Status status, BigDecimal amount) {}

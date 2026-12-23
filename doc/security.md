@@ -1,0 +1,23 @@
+# Security verification
+
+The application uses OWASP's authentication, session management, CSRF, and password recovery guidance as a baseline for the controls below. The tests exercise this local installation.
+
+| Control | Implementation |
+| --- | --- |
+| Identity and authorization | Session authentication, password hashes through Spring Security, role checks on staff endpoints, server-side ownership and assignee checks, and claimant-only self-registration |
+| Officer activation | Local non-web provisioning command, an owner-only activation file, a 24-hour activation window, and a single-use activation code |
+| Recovery | Random recovery codes, stored digests, atomic rotation, and invalidation of prior sessions after a password reset |
+| Sessions and requests | Form login, session fixation protection, HttpOnly and SameSite cookies, cookie-only session tracking, CSRF checks on writes, server-side logout, and generic credential errors |
+| Request limits | In-process limits for login, registration, and reset requests. Limits use direct source addresses with an added account-level login budget |
+| Browser controls | Content Security Policy and framing restrictions on the local Angular server, API response security headers, and Angular escaping of submitted text |
+
+For shared deployment, enforce HTTPS, enable `CLAIMS_SECURE_COOKIES=true`, and apply the browser headers at the production frontend. Terminate TLS and enforce shared rate limits at a trusted ingress. The local process limits reset when it restarts and cannot distinguish clients that share a proxy address. Add email ownership verification and MFA through the deployment's identity provider, and validate team and market authorization for the intended users.
+
+Use the integrated Spring tests for role and ownership enforcement, rejected unauthenticated requests, CSRF, session invalidation, activation expiry, recovery rotation, throttling, and concurrent claim assignment.
+
+The security review found advisories in the previous Angular and Spring dependencies. After upgrading, the full npm audit reported zero advisories and OSV reported zero advisories across the 77 packaged Maven coordinates checked. Advisory scans describe known issues at the time they ran.
+
+- [OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)
+- [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
+- [OWASP CSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+- [OWASP Forgot Password Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)

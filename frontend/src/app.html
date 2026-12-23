@@ -1,23 +1,16 @@
-<header class="app-header">
-  <div class="header-inner">
-    <span class="brand"><span class="brand-icon" aria-hidden="true"></span>Claims desk</span>
-    @if (user(); as account) {
-      <div class="header-actions">
-        <span>{{ isOfficer() ? 'Claims officer' : 'Claimant' }} · {{ account.email ?? account.username }}</span>
-        <button type="button" class="outline" (click)="signOut()" [disabled]="busy()">Sign out</button>
-      </div>
-    }
-  </div>
-</header>
-
-<main [class.signed-out]="!user()" [attr.aria-busy]="busy()">
-  @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
-  @if (notice()) { <p class="alert notice" role="status">{{ notice() }}</p> }
-
-  @if (!user()) {
+@if (!user()) {
+  <main class="auth-layout" [attr.aria-busy]="busy()">
+    <div class="auth-brand" aria-hidden="true">
+      <span class="brand"><span class="brand-icon"></span>Claims Desk</span>
+      <div class="auth-art"><span></span><span></span><span></span><span></span></div>
+    </div>
+    <div class="auth-content">
+      @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
+      @if (notice()) { <p class="alert notice" role="status">{{ notice() }}</p> }
     <section class="panel sign-in">
+      <div class="sign-in-brand"><span class="brand-icon" aria-hidden="true"></span>Claims Desk</div>
       @if (issuedRecovery()) {
-        <h1>{{ authMode() === 'reset' ? 'Password updated' : 'Account created' }}</h1>
+        <h1>{{ authMode() === 'reset' ? 'Password set' : 'Account created' }}</h1>
         <p>Save this recovery code now. You’ll need it if you forget your password.</p>
         <label>Your recovery code
           <input class="recovery-code" [value]="issuedRecovery()" readonly spellcheck="false" autocomplete="off">
@@ -26,7 +19,7 @@
       } @else {
         <h1>{{ authMode() === 'login' ? 'Sign in' : authMode() === 'register' ? 'Create a claimant account' : 'Reset password' }}</h1>
         @if (authMode() === 'reset') {
-          <p class="muted">Enter the recovery code you saved when you created your account or last changed your password.</p>
+          <p class="muted">Use your activation or recovery code to set a new password.</p>
         }
         <form #accountForm="ngForm"
               (ngSubmit)="authMode() === 'login' ? signIn(identifier, password) : submitAccount()">
@@ -43,14 +36,14 @@
           }
           <label>{{ authMode() === 'reset' ? 'New password' : 'Password' }}
             <input name="password" type="password" [(ngModel)]="password" required maxlength="72"
-                   [minlength]="authMode() === 'login' ? 1 : 12"
+                   [minlength]="authMode() === 'login' ? 1 : 15"
                    [attr.autocomplete]="authMode() === 'login' ? 'current-password' : 'new-password'">
           </label>
-          @if (authMode() === 'register') {
-            <p class="field-hint">Use at least 12 characters for your password.</p>
+          @if (authMode() !== 'login') {
+            <p class="field-hint">Use at least 15 characters for your password.</p>
           }
           <button type="submit" [disabled]="accountForm.invalid || busy()">
-            {{ authMode() === 'login' ? 'Sign in' : authMode() === 'register' ? 'Create account' : 'Update password' }}
+            {{ authMode() === 'login' ? 'Sign in' : authMode() === 'register' ? 'Create account' : 'Set password' }}
           </button>
         </form>
         @if (authMode() !== 'register') {
@@ -61,19 +54,57 @@
         @if (authMode() === 'login') {
           <div class="auth-actions">
             <button type="button" class="text-button" (click)="setAuthMode('register')" [disabled]="busy()">Create an account</button>
-            <button type="button" class="text-button" (click)="setAuthMode('reset')" [disabled]="busy()">Forgot password?</button>
-          </div>
-          <div class="sign-in-options" aria-label="Demo accounts">
-            <span class="muted">Demo accounts</span>
-            <button type="button" class="outline" (click)="signIn('claimant@example.test', 'claims-demo')" [disabled]="busy()">Continue as claimant</button>
-            <button type="button" class="outline" (click)="signIn('officer@example.test', 'claims-demo')" [disabled]="busy()">Continue as officer</button>
+            <button type="button" class="text-button" (click)="setAuthMode('reset')" [disabled]="busy()">Reset password or activate account</button>
           </div>
         } @else {
           <button type="button" class="text-button" (click)="setAuthMode('login')" [disabled]="busy()">Back to sign in</button>
         }
       }
     </section>
-  } @else {
+
+    </div>
+  </main>
+} @else if (user(); as account) {
+  <a class="skip-link" href="#workspace">Skip to content</a>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <span class="brand"><span class="brand-icon" aria-hidden="true"></span>Claims Desk</span>
+      <nav aria-label="Main menu">
+        @if (isOfficer()) {
+          <button type="button" (click)="showOverview()" [disabled]="busy()"
+                  [attr.aria-current]="officerView() === 'overview' ? 'page' : null">Overview</button>
+          <button type="button" (click)="officerView.set('queue')" [disabled]="busy()"
+                  [attr.aria-current]="officerView() === 'queue' ? 'page' : null">Claims queue</button>
+          <button type="button" (click)="showDashboard()" [disabled]="busy()"
+                  [attr.aria-current]="officerView() === 'dashboard' ? 'page' : null">Claim amounts</button>
+        } @else {
+          <button type="button" (click)="showMyClaims()" [disabled]="busy()"
+                  [attr.aria-current]="!creating() ? 'page' : null">My claims</button>
+          <button type="button" (click)="startClaim()" [disabled]="busy()"
+                  [attr.aria-current]="creating() ? 'page' : null">Report incident</button>
+        }
+      </nav>
+    </aside>
+    <div class="work-area">
+      <header class="account-bar">
+        <span class="account-email">
+          <span class="muted">Signed in as</span>
+          <strong>{{ account.email ?? account.username }}</strong>
+        </span>
+        <span class="role-tag">{{ isOfficer() ? 'Claims officer' : 'Claimant' }}</span>
+        <button type="button" class="outline" (click)="signOut()" [disabled]="busy()">Sign out</button>
+      </header>
+      <main id="workspace" class="workspace-content" [attr.aria-busy]="busy()">
+        @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
+        @if (notice()) { <p class="alert notice" role="status">{{ notice() }}</p> }
+        <div class="page-header">
+          <h1>{{ isOfficer()
+            ? (officerView() === 'overview' ? 'Officer overview' : officerView() === 'dashboard' ? 'Claim amounts' : 'Claims queue')
+            : creating() ? 'Report an incident' : 'My claims' }}</h1>
+          @if (!creating()) {
+            <button type="button" class="outline" (click)="refresh()" [disabled]="busy()">Refresh</button>
+          }
+        </div>
     @if (!user()?.email) {
       <section class="panel email-upgrade">
         <h2>Add your email address</h2>
@@ -95,58 +126,36 @@
         </form>
       </section>
     }
-    @if (isOfficer()) {
-      <nav class="officer-nav" aria-label="Officer workspace">
-        <button type="button" class="text-button" (click)="officerView.set('queue')" [disabled]="busy()"
-                [attr.aria-current]="officerView() === 'queue' ? 'page' : null">Claims queue</button>
-        <button type="button" class="text-button" (click)="showDashboard()" [disabled]="busy()"
-                [attr.aria-current]="officerView() === 'dashboard' ? 'page' : null">Dashboard</button>
-      </nav>
-    }
-    <div class="page-header">
-      <h1>{{ isOfficer() ? (officerView() === 'dashboard' ? 'Officer dashboard' : 'Claims queue') : 'My claims' }}</h1>
-      <div class="button-row">
-        <button type="button" class="outline" (click)="refresh()" [disabled]="busy()">Refresh</button>
-        @if (!isOfficer()) {
-          <button type="button" (click)="startClaim()" [disabled]="busy()">Report an incident</button>
-        }
-      </div>
-    </div>
 
-    @if (summary(); as totals) {
-      <section class="summary" aria-label="Staff summary">
-        <article class="panel">
-          <h2>Claims by status</h2>
-          <dl class="metrics">
-            @for (status of statuses; track status) {
-              <div><dt>{{ labels[status] }}</dt><dd>{{ totals.byStatus[status] }}</dd></div>
-            }
-          </dl>
-        </article>
-        <article class="panel">
-          <h2>Open workload</h2>
-          @if (totals.openWorkload.length) {
-            <dl class="metrics">
-              @for (row of totals.openWorkload; track row.officer) {
-                <div><dt>{{ row.officer || 'Unassigned' }}</dt><dd>{{ row.total }}</dd></div>
-              }
-            </dl>
-          } @else { <p class="muted">No open claims.</p> }
-        </article>
-        <article class="panel">
-          <h2>Outstanding exposure</h2>
-          @if (totals.outstandingExposure.length) {
-            <dl class="metrics">
-              @for (row of totals.outstandingExposure; track row.currency) {
-                <div><dt>{{ row.currency }}</dt><dd>{{ row.amount | currency:row.currency:'':'1.2-2' }}</dd></div>
-              }
-            </dl>
-          } @else { <p class="muted">No open exposure.</p> }
-        </article>
-      </section>
+    @if (isOfficer() && officerView() === 'overview') {
+      @if (summary(); as totals) {
+        <section class="metric-grid" aria-label="Claims summary">
+          <article class="panel metric-card">
+            <h2>Open claims</h2><strong>{{ openCount() }}</strong>
+            <span>{{ totals.byStatus.SUBMITTED }} awaiting assignment</span>
+          </article>
+          <article class="panel metric-card">
+            <h2>In review</h2><strong>{{ totals.byStatus.IN_REVIEW }}</strong>
+            <span>{{ totals.byStatus.AWAITING_INFORMATION }} awaiting information</span>
+          </article>
+          <article class="panel metric-card">
+            <h2>Decided</h2><strong>{{ totals.byStatus.SETTLED + totals.byStatus.REJECTED }}</strong>
+            <span>{{ totals.byStatus.SETTLED }} settled · {{ totals.byStatus.REJECTED }} rejected</span>
+          </article>
+          <article class="panel metric-card exposures">
+            <h2>Outstanding exposure</h2>
+            @if (totals.outstandingExposure.length) {
+              <dl class="metrics">
+                @for (row of totals.outstandingExposure; track row.currency) {
+                  <div><dt>{{ row.currency }}</dt><dd>{{ row.amount | currency:row.currency:'':'1.2-2' }}</dd></div>
+                }
+              </dl>
+            } @else { <p class="muted">No open exposure</p> }
+          </article>
+        </section>
+      }
     }
-
-    @if (officerView() === 'dashboard') {
+    @if (isOfficer() && officerView() === 'dashboard') {
       <section class="panel chart">
         <h2>Estimated claim amounts</h2>
         <form class="chart-filters" (ngSubmit)="applyChartFilter()">
@@ -206,27 +215,55 @@
         }
       </section>
     } @else {
-    <div class="workspace">
-      <section class="panel claim-list" aria-label="Claims list">
-        <h2>{{ isOfficer() ? 'All claims' : 'Reported incidents' }}</h2>
-        @for (claim of claims(); track claim.id) {
-          <button type="button" class="claim-row" (click)="open(claim.id)" [disabled]="busy()"
-                  [attr.aria-pressed]="selected()?.id === claim.id">
-            <span class="row-title">{{ labels[claim.type] }} · {{ claim.incidentDate | date:'d MMM yyyy' }}</span>
-            <span class="row-description">{{ claim.description }}</span>
-            <span class="row-meta">
-              <span class="badge" [attr.data-status]="claim.status">{{ labels[claim.status] }}</span>
-              @if (isOfficer()) { <span class="muted">{{ claim.officer || 'Unassigned' }}</span> }
-            </span>
-          </button>
-        } @empty {
-          <p class="muted">No claims yet.</p>
-        }
-      </section>
 
+      <div class="workspace" [class.with-detail]="selected() || creating()">
+        @if (!creating()) {
+          <section class="panel claim-list" aria-label="Claims list">
+            <div class="list-heading">
+              <h2>{{ isOfficer() && officerView() === 'overview' ? 'Recent incidents' : 'Reported incidents' }}</h2>
+              @if (isOfficer() && officerView() === 'overview') {
+                <button type="button" class="text-button" (click)="officerView.set('queue')" [disabled]="busy()">View claims queue</button>
+              }
+            </div>
+            @if (!isOfficer() || officerView() === 'queue') {
+              <div class="list-filters">
+                <label>Search claims
+                  <input type="search" placeholder="Reference, type or description" [ngModel]="search()"
+                         (ngModelChange)="search.set($event)">
+                </label>
+                <label>Status
+                  <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+                    <option value="ALL">All statuses</option>
+                    @for (status of statuses; track status) { <option [value]="status">{{ labels[status] }}</option> }
+                  </select>
+                </label>
+              </div>
+            }
+            @if (visibleClaims().length) {
+              <div class="claim-table-labels" aria-hidden="true"><span>Incident</span><span>Estimated loss</span><span>Status</span></div>
+              <ul class="claim-table">
+                @for (claim of visibleClaims(); track claim.id) {
+                  <li>
+                    <button type="button" class="claim-row" (click)="open(claim.id)" [disabled]="busy()"
+                            [attr.aria-pressed]="selected()?.id === claim.id">
+                      <span class="row-incident">
+                        <strong>{{ labels[claim.type] }} · {{ claim.incidentDate | date:'d MMM yyyy' }}</strong>
+                        <span class="row-description">{{ claim.description }}</span>
+                        <span class="row-reference">{{ claim.id.slice(0, 8) }} @if (isOfficer() && claim.assigneeLabel) { · {{ claim.assigneeLabel }} }</span>
+                      </span>
+                      <span class="row-amount">{{ claim.currency }} {{ claim.estimatedLoss | currency:claim.currency:'' }}</span>
+                      <span class="badge" [attr.data-status]="claim.status">{{ labels[claim.status] }}</span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="empty-state muted">{{ claims().length ? 'No claims match these filters.' : 'No incidents have been reported yet.' }}</p>
+            }
+          </section>
+        }
       @if (creating()) {
         <section class="panel detail">
-          <h2>Report an incident</h2>
           <form #claimForm="ngForm" (ngSubmit)="file()">
             <div class="fields">
               <label>Claim type
@@ -266,7 +303,7 @@
           <dl class="claim-facts">
             <div><dt>Incident date</dt><dd>{{ claim.incidentDate | date:'d MMM yyyy' }}</dd></div>
             <div><dt>Estimated loss</dt><dd>{{ claim.estimatedLoss | currency:claim.currency:'code' }}</dd></div>
-            <div><dt>Assigned to</dt><dd>{{ claim.officer || 'Unassigned' }}</dd></div>
+            <div><dt>Assigned to</dt><dd>{{ claim.assigneeLabel || 'Unassigned' }}</dd></div>
             @if (claim.approvedAmount !== null) {
               <div><dt>Approved amount</dt><dd>{{ claim.approvedAmount | currency:claim.currency:'code' }}</dd></div>
             }
@@ -275,8 +312,8 @@
 
           @if (!action()) {
             <div class="button-row">
-              @if (isOfficer() && claim.status === 'SUBMITTED') {
-                <button type="button" (click)="assign(claim)" [disabled]="busy()">Assign to me</button>
+              @if (isOfficer() && (claim.status === 'SUBMITTED' || claim.reassignmentAvailable)) {
+                <button type="button" (click)="assign(claim)" [disabled]="busy()">{{ claim.reassignmentAvailable ? 'Take over claim' : 'Assign to me' }}</button>
               }
               @if (isOfficer() && claim.status === 'IN_REVIEW' && claim.officer === user()?.username) {
                 <button type="button" class="outline" (click)="startAction('request')" [disabled]="busy()">Request information</button>
@@ -327,10 +364,24 @@
             }
           </ol>
         </section>
-      } @else {
-        <section class="panel detail empty"><p class="muted">Select a claim to view its details.</p></section>
       }
-    </div>
+      </div>
+      @if (isOfficer() && officerView() === 'overview') {
+        @if (summary(); as totals) {
+          <section class="panel workload">
+            <h2>Open workload</h2>
+            @if (totals.openWorkload.length) {
+              <dl class="metrics">
+                @for (row of totals.openWorkload; track row.officer) {
+                  <div><dt>{{ row.label || 'Unassigned' }}</dt><dd>{{ row.total }}</dd></div>
+                }
+              </dl>
+            } @else { <p class="muted">No open claims.</p> }
+          </section>
+        }
+      }
     }
-  }
-</main>
+      </main>
+    </div>
+  </div>
+}

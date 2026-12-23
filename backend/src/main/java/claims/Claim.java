@@ -63,11 +63,17 @@ public class Claim {
         record(EventType.SUBMITTED, claimant, null);
     }
 
-    void assign(String actor) {
-        requireStatus(Status.SUBMITTED);
+    void assign(String actor, boolean previousOfficerInactive) {
+        if (!previousOfficerInactive || !canReassign()) {
+            requireStatus(Status.SUBMITTED);
+            status = Status.IN_REVIEW;
+        }
         officer = actor;
-        status = Status.IN_REVIEW;
         record(EventType.ASSIGNED, actor, null);
+    }
+
+    boolean canReassign() {
+        return officer != null && (status == Status.IN_REVIEW || status == Status.AWAITING_INFORMATION);
     }
 
     void requestInformation(String actor, String note) {

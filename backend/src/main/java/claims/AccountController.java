@@ -28,11 +28,11 @@ class AccountController {
     record Recovery(String recoveryCode) {}
     record Registration(
             @NotBlank @Email @Size(max = 254) String email,
-            @NotBlank @Size(min = 12, max = 72) String password) {}
+            @NotBlank @Size(min = 15, max = 72) String password) {}
     record PasswordReset(
             @NotBlank @Size(max = 254) String identifier,
             @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{43}") String recoveryCode,
-            @NotBlank @Size(min = 12, max = 72) String password) {}
+            @NotBlank @Size(min = 15, max = 72) String password) {}
     record AddEmail(
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(max = 72) String password) {}
