@@ -1,0 +1,196 @@
+<header class="app-header">
+  <div class="header-inner">
+    <span class="brand"><span class="brand-icon" aria-hidden="true"></span>Claims desk</span>
+    @if (user(); as account) {
+      <div class="header-actions">
+        <span>{{ isOfficer() ? 'Claims officer' : 'Claimant' }} · {{ account.username }}</span>
+        <button type="button" class="outline" (click)="signOut()" [disabled]="busy()">Sign out</button>
+      </div>
+    }
+  </div>
+</header>
+
+<main [class.signed-out]="!user()" [attr.aria-busy]="busy()">
+  @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
+  @if (notice()) { <p class="alert notice" role="status">{{ notice() }}</p> }
+
+  @if (!user()) {
+    <section class="panel sign-in">
+      <h1>Claims desk</h1>
+      <p class="muted">Choose a demo account.</p>
+      <div class="sign-in-options">
+        <button type="button" (click)="signIn('claimant')" [disabled]="busy()">Continue as claimant</button>
+        <button type="button" class="outline" (click)="signIn('officer')" [disabled]="busy()">Continue as officer</button>
+      </div>
+    </section>
+  } @else {
+    <div class="page-header">
+      <h1>{{ isOfficer() ? 'Claims queue' : 'My claims' }}</h1>
+      <div class="button-row">
+        <button type="button" class="outline" (click)="refresh()" [disabled]="busy()">Refresh</button>
+        @if (!isOfficer()) {
+          <button type="button" (click)="startClaim()" [disabled]="busy()">Report an incident</button>
+        }
+      </div>
+    </div>
+
+    @if (summary(); as totals) {
+      <section class="summary" aria-label="Staff summary">
+        <article class="panel">
+          <h2>Claims by status</h2>
+          <dl class="metrics">
+            @for (status of statuses; track status) {
+              <div><dt>{{ labels[status] }}</dt><dd>{{ totals.byStatus[status] }}</dd></div>
+            }
+          </dl>
+        </article>
+        <article class="panel">
+          <h2>Open workload</h2>
+          @if (totals.openWorkload.length) {
+            <dl class="metrics">
+              @for (row of totals.openWorkload; track row.officer) {
+                <div><dt>{{ row.officer || 'Unassigned' }}</dt><dd>{{ row.total }}</dd></div>
+              }
+            </dl>
+          } @else { <p class="muted">No open claims.</p> }
+        </article>
+        <article class="panel">
+          <h2>Outstanding exposure</h2>
+          @if (totals.outstandingExposure.length) {
+            <dl class="metrics">
+              @for (row of totals.outstandingExposure; track row.currency) {
+                <div><dt>{{ row.currency }}</dt><dd>{{ row.amount | currency:row.currency:'':'1.2-2' }}</dd></div>
+              }
+            </dl>
+          } @else { <p class="muted">No open exposure.</p> }
+        </article>
+      </section>
+    }
+
+    <div class="workspace">
+      <section class="panel claim-list" aria-label="Claims list">
+        <h2>{{ isOfficer() ? 'All claims' : 'Reported incidents' }}</h2>
+        @for (claim of claims(); track claim.id) {
+          <button type="button" class="claim-row" (click)="open(claim.id)" [disabled]="busy()"
+                  [attr.aria-pressed]="selected()?.id === claim.id">
+            <span class="row-title">{{ labels[claim.type] }} · {{ claim.incidentDate | date:'d MMM yyyy' }}</span>
+            <span class="row-description">{{ claim.description }}</span>
+            <span class="row-meta">
+              <span class="badge" [attr.data-status]="claim.status">{{ labels[claim.status] }}</span>
+              @if (isOfficer()) { <span class="muted">{{ claim.officer || 'Unassigned' }}</span> }
+            </span>
+          </button>
+        } @empty {
+          <p class="muted">No claims yet.</p>
+        }
+      </section>
+
+      @if (creating()) {
+        <section class="panel detail">
+          <h2>Report an incident</h2>
+          <form #claimForm="ngForm" (ngSubmit)="file()">
+            <div class="fields">
+              <label>Claim type
+                <select name="type" [(ngModel)]="draft.type" required>
+                  <option value="MOTOR">Motor</option><option value="PROPERTY">Property</option>
+                </select>
+              </label>
+              <label>Incident date
+                <input type="date" name="incidentDate" [(ngModel)]="draft.incidentDate" required>
+              </label>
+              <label>Currency
+                <select name="currency" [(ngModel)]="draft.currency" required>
+                  @for (code of currencies; track code) { <option [value]="code">{{ code }}</option> }
+                </select>
+              </label>
+              <label>Estimated loss
+                <input type="number" name="estimatedLoss" [(ngModel)]="draft.estimatedLoss"
+                       min="0.01" max="999999999999.99" step="0.01" required>
+              </label>
+            </div>
+            <label>What happened?
+              <textarea name="description" [(ngModel)]="draft.description" rows="4" maxlength="2000" required></textarea>
+            </label>
+            <div class="button-row">
+              <button type="submit" [disabled]="claimForm.invalid || busy()">Submit claim</button>
+              <button type="button" class="outline" (click)="creating.set(false)" [disabled]="busy()">Cancel</button>
+            </div>
+          </form>
+        </section>
+      } @else if (selected(); as claim) {
+        <section class="panel detail">
+          <div class="detail-heading">
+            <h2>{{ labels[claim.type] }} claim</h2>
+            <span class="badge" [attr.data-status]="claim.status">{{ labels[claim.status] }}</span>
+          </div>
+          <p class="muted reference">Reference {{ claim.id }}</p>
+          <dl class="claim-facts">
+            <div><dt>Incident date</dt><dd>{{ claim.incidentDate | date:'d MMM yyyy' }}</dd></div>
+            <div><dt>Estimated loss</dt><dd>{{ claim.estimatedLoss | currency:claim.currency:'code' }}</dd></div>
+            <div><dt>Assigned to</dt><dd>{{ claim.officer || 'Unassigned' }}</dd></div>
+            @if (claim.approvedAmount !== null) {
+              <div><dt>Approved amount</dt><dd>{{ claim.approvedAmount | currency:claim.currency:'code' }}</dd></div>
+            }
+          </dl>
+          <p class="claim-text">{{ claim.description }}</p>
+
+          @if (!action()) {
+            <div class="button-row">
+              @if (isOfficer() && claim.status === 'SUBMITTED') {
+                <button type="button" (click)="assign(claim)" [disabled]="busy()">Assign to me</button>
+              }
+              @if (isOfficer() && claim.status === 'IN_REVIEW' && claim.officer === user()?.username) {
+                <button type="button" class="outline" (click)="startAction('request')" [disabled]="busy()">Request information</button>
+                <button type="button" (click)="startAction('decision')" [disabled]="busy()">Record decision</button>
+              }
+              @if (!isOfficer() && claim.status === 'AWAITING_INFORMATION') {
+                <button type="button" (click)="startAction('respond')" [disabled]="busy()">Provide information</button>
+              }
+            </div>
+          } @else {
+            <form #actionForm="ngForm" (ngSubmit)="submitAction(claim)" class="action-form">
+              @if (action() === 'decision') {
+                <div class="fields">
+                  <label>Decision
+                    <select name="outcome" [(ngModel)]="outcome" required>
+                      <option value="SETTLE">Settle</option><option value="REJECT">Reject</option>
+                    </select>
+                  </label>
+                  @if (outcome === 'SETTLE') {
+                    <label>Approved amount ({{ claim.currency }})
+                      <input type="number" name="amount" [(ngModel)]="amount"
+                             min="0.01" max="999999999999.99" step="0.01" required>
+                    </label>
+                  }
+                </div>
+              }
+              <label>{{ action() === 'request' ? 'What information do you need?'
+                  : action() === 'respond' ? 'Your response' : 'Decision reason' }}
+                <textarea name="note" [(ngModel)]="note" rows="3" maxlength="2000" required></textarea>
+              </label>
+              <div class="button-row">
+                <button type="submit" [disabled]="actionForm.invalid || busy()">
+                  {{ action() === 'decision' ? 'Save decision' : 'Send' }}
+                </button>
+                <button type="button" class="outline" (click)="action.set(null)" [disabled]="busy()">Cancel</button>
+              </div>
+            </form>
+          }
+
+          <h3>Claim history</h3>
+          <ol class="history">
+            @for (event of claim.history; track $index) {
+              <li>
+                <strong>{{ labels[event.eventType] }}</strong>
+                <span class="muted">{{ event.actor }} · {{ event.occurredAt | date:'d MMM, h:mm a' }}</span>
+                @if (event.note) { <p class="claim-text">{{ event.note }}</p> }
+              </li>
+            }
+          </ol>
+        </section>
+      } @else {
+        <section class="panel detail empty"><p class="muted">Select a claim to view its details.</p></section>
+      }
+    </div>
+  }
+</main>
