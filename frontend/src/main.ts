@@ -26,6 +26,20 @@ type Summary = {
   openWorkload: { officer: string | null; total: number }[];
   outstandingExposure: { currency: string; amount: number }[];
 };
+type Chart = {
+  total: number;
+  minimum: number | null;
+  maximum: number | null;
+  page: number;
+  pageSize: number;
+  claims: { id: string; type: ClaimType; incidentDate: string; status: Status; amount: number }[];
+};
+type ChartFilter = { currency: string; from: string; through: string };
+type AuthMode = 'login' | 'register' | 'reset';
+
+class ApiError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
 
 @Component({
   selector: 'claims-app',
@@ -40,6 +54,11 @@ class ClaimsApp {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
+  readonly authMode = signal<AuthMode>('login');
+  readonly issuedRecovery = signal('');
+  readonly officerView = signal<'queue' | 'dashboard'>('queue');
+  readonly chart = signal<Chart | null>(null);
+  readonly chartCurrency = signal('MYR');
   readonly creating = signal(false);
   readonly action = signal<'request' | 'respond' | 'decision' | null>(null);
   readonly isOfficer = computed(() => this.user()?.role === 'OFFICER');
@@ -53,34 +72,94 @@ class ClaimsApp {
   };
   draft = this.emptyDraft();
   note = '';
+  username = '';
+  password = '';
+  recoveryCode = '';
+  chartFilter: ChartFilter = this.emptyFilter();
   outcome: Outcome = 'SETTLE';
   amount: number | null = null;
-  private authorization = '';
+  private appliedFilter = this.emptyFilter();
 
-  async signIn(username: string) {
+  async ngOnInit() {
     await this.run(async () => {
-      this.authorization = 'Basic ' + btoa(username + ':claims-demo');
-      const user = await this.api<User>('/me');
-      this.user.set(user);
+      try {
+        this.user.set(await this.api<User>('/me'));
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) return;
+        throw error;
+      }
       await this.reload();
     });
   }
 
+  setAuthMode(mode: AuthMode) {
+    this.authMode.set(mode);
+    this.issuedRecovery.set('');
+    this.password = '';
+    this.recoveryCode = '';
+    this.error.set('');
+    this.notice.set('');
+  }
+
+  signIn(username: string, password: string) {
+    return this.run(async () => {
+      const { csrfToken } = await this.api<{ csrfToken: string }>('/auth/csrf');
+      try {
+        await this.api<void>('/auth/login', new URLSearchParams({ username: username.trim(), password }), csrfToken);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          throw new Error('Check your username and password.');
+        }
+        throw error;
+      }
+      this.password = '';
+      this.user.set(await this.api<User>('/me'));
+      await this.reload();
+    });
+  }
+
+  submitAccount() {
+    return this.run(async () => {
+      const { csrfToken } = await this.api<{ csrfToken: string }>('/auth/csrf');
+      const credentials = { username: this.username.trim(), password: this.password };
+      const resetting = this.authMode() === 'reset';
+      const body = resetting ? { ...credentials, recoveryCode: this.recoveryCode.trim() } : credentials;
+      const path = resetting ? '/auth/reset-password' : '/auth/register';
+      const result = await this.api<{ recoveryCode: string }>(path, body, csrfToken);
+      this.password = '';
+      this.recoveryCode = '';
+      this.issuedRecovery.set(result.recoveryCode);
+    });
+  }
+
   signOut() {
-    this.authorization = '';
+    return this.run(async () => {
+      await this.api<void>('/auth/logout', {});
+      this.clearSession();
+    });
+  }
+
+  private clearSession() {
     this.user.set(null);
     this.claims.set([]);
     this.summary.set(null);
     this.selected.set(null);
     this.creating.set(false);
     this.action.set(null);
-    this.error.set('');
-    this.notice.set('');
+    this.chart.set(null);
+    this.officerView.set('queue');
+    this.chartFilter = this.emptyFilter();
+    this.appliedFilter = this.emptyFilter();
+    this.chartCurrency.set('MYR');
+    this.setAuthMode('login');
   }
 
   refresh() {
     return this.run(async () => {
       await this.reload();
+      if (this.officerView() === 'dashboard') {
+        await this.loadChart(this.appliedFilter, this.chart()?.page ?? 0);
+      }
       const previous = this.selected();
       if (previous) {
         this.selected.set(await this.api<Detail>('/claims/' + previous.id));
@@ -93,7 +172,45 @@ class ClaimsApp {
       this.selected.set(await this.api<Detail>('/claims/' + id));
       this.creating.set(false);
       this.action.set(null);
+      const fromDashboard = this.officerView() === 'dashboard';
+      this.officerView.set('queue');
+      if (fromDashboard) {
+        requestAnimationFrame(() => {
+          document.getElementById('claim-detail-title')?.focus();
+        });
+      }
     });
+  }
+
+  showDashboard() {
+    return this.run(async () => {
+      await this.loadChart(this.appliedFilter, this.chart()?.page ?? 0);
+      this.officerView.set('dashboard');
+    });
+  }
+
+  applyChartFilter() {
+    return this.run(async () => {
+      await this.loadChart(this.chartFilter, 0);
+      this.appliedFilter = { ...this.chartFilter };
+    });
+  }
+
+  chartPage(page: number) {
+    return this.run(() => this.loadChart(this.appliedFilter, page));
+  }
+
+  private async loadChart(filter: ChartFilter, page: number) {
+    const query = new URLSearchParams({ currency: filter.currency, page: String(page) });
+    if (filter.from) query.set('from', filter.from);
+    if (filter.through) query.set('through', filter.through);
+    const result = await this.api<Chart>('/staff/claim-amounts?' + query);
+    this.chart.set(result);
+    this.chartCurrency.set(filter.currency);
+  }
+
+  private emptyFilter(): ChartFilter {
+    return { currency: 'MYR', from: '', through: '' };
   }
 
   startClaim() {
@@ -170,24 +287,33 @@ class ClaimsApp {
     try {
       await operation();
     } catch (error) {
+      if (error instanceof ApiError && error.status === 401 && this.user()) {
+        this.clearSession();
+      }
       this.error.set(error instanceof Error ? error.message : 'The request failed. Try again.');
     } finally {
       this.busy.set(false);
     }
   }
 
-  private async api<T>(path: string, body?: object): Promise<T> {
-    const headers: Record<string, string> = { Authorization: this.authorization };
+  private async api<T>(path: string, body?: object, csrf = this.user()?.csrfToken): Promise<T> {
+    const headers: Record<string, string> = {};
+    let payload: BodyInit | undefined;
     if (body !== undefined) {
-      headers['Content-Type'] = 'application/json';
-      headers['X-CSRF-TOKEN'] = this.user()?.csrfToken ?? '';
+      headers['X-CSRF-TOKEN'] = csrf ?? '';
+      if (body instanceof URLSearchParams) {
+        payload = body;
+      } else {
+        headers['Content-Type'] = 'application/json';
+        payload = JSON.stringify(body);
+      }
     }
     let response: Response;
     try {
       response = await fetch('/api' + path, {
         method: body === undefined ? 'GET' : 'POST',
         headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: payload,
         cache: 'no-store',
       });
     } catch {
@@ -201,10 +327,10 @@ class ClaimsApp {
         404: 'The claim could not be found.',
         502: 'Could not reach the claims service.',
       };
-      throw new Error(problem?.errors?.join('. ') || problem?.detail || messages[response.status]
+      throw new ApiError(response.status, problem?.errors?.join('. ') || problem?.detail || messages[response.status]
         || 'The request failed. Try again.');
     }
-    return response.json() as Promise<T>;
+    return response.status === 204 ? undefined as T : response.json() as Promise<T>;
   }
 
   private emptyDraft(): {

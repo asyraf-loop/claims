@@ -16,16 +16,68 @@
 
   @if (!user()) {
     <section class="panel sign-in">
-      <h1>Claims desk</h1>
-      <p class="muted">Choose a demo account.</p>
-      <div class="sign-in-options">
-        <button type="button" (click)="signIn('claimant')" [disabled]="busy()">Continue as claimant</button>
-        <button type="button" class="outline" (click)="signIn('officer')" [disabled]="busy()">Continue as officer</button>
-      </div>
+      @if (issuedRecovery()) {
+        <h1>{{ authMode() === 'reset' ? 'Password updated' : 'Account created' }}</h1>
+        <p>Save this recovery code now. You’ll need it if you forget your password.</p>
+        <label>Your recovery code
+          <input class="recovery-code" [value]="issuedRecovery()" readonly spellcheck="false" autocomplete="off">
+        </label>
+        <button type="button" (click)="setAuthMode('login')">Continue to sign in</button>
+      } @else {
+        <h1>{{ authMode() === 'login' ? 'Sign in' : authMode() === 'register' ? 'Create a claimant account' : 'Reset password' }}</h1>
+        @if (authMode() === 'reset') {
+          <p class="muted">Enter the recovery code you saved when you created your account or last changed your password.</p>
+        }
+        <form #accountForm="ngForm"
+              (ngSubmit)="authMode() === 'login' ? signIn(username, password) : submitAccount()">
+          <label>Username
+            <input name="username" [(ngModel)]="username" required [minlength]="3" maxlength="64"
+                   pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{2,63}" autocomplete="username" spellcheck="false">
+          </label>
+          @if (authMode() === 'reset') {
+            <label>Recovery code
+              <input name="recoveryCode" [(ngModel)]="recoveryCode" required minlength="43" maxlength="43"
+                     autocomplete="off" spellcheck="false">
+            </label>
+          }
+          <label>{{ authMode() === 'reset' ? 'New password' : 'Password' }}
+            <input name="password" type="password" [(ngModel)]="password" required maxlength="72"
+                   [minlength]="authMode() === 'login' ? 1 : 12"
+                   [attr.autocomplete]="authMode() === 'login' ? 'current-password' : 'new-password'">
+          </label>
+          @if (authMode() === 'register') {
+            <p class="field-hint">Use 3–64 characters for your username and at least 12 characters for your password.</p>
+          }
+          <button type="submit" [disabled]="accountForm.invalid || busy()">
+            {{ authMode() === 'login' ? 'Sign in' : authMode() === 'register' ? 'Create account' : 'Update password' }}
+          </button>
+        </form>
+        @if (authMode() === 'login') {
+          <div class="auth-actions">
+            <button type="button" class="text-button" (click)="setAuthMode('register')" [disabled]="busy()">Create an account</button>
+            <button type="button" class="text-button" (click)="setAuthMode('reset')" [disabled]="busy()">Forgot password?</button>
+          </div>
+          <div class="sign-in-options" aria-label="Demo accounts">
+            <span class="muted">Demo accounts</span>
+            <button type="button" class="outline" (click)="signIn('claimant', 'claims-demo')" [disabled]="busy()">Continue as claimant</button>
+            <button type="button" class="outline" (click)="signIn('officer', 'claims-demo')" [disabled]="busy()">Continue as officer</button>
+          </div>
+        } @else {
+          <button type="button" class="text-button" (click)="setAuthMode('login')" [disabled]="busy()">Back to sign in</button>
+        }
+      }
     </section>
   } @else {
+    @if (isOfficer()) {
+      <nav class="officer-nav" aria-label="Officer workspace">
+        <button type="button" class="text-button" (click)="officerView.set('queue')" [disabled]="busy()"
+                [attr.aria-current]="officerView() === 'queue' ? 'page' : null">Claims queue</button>
+        <button type="button" class="text-button" (click)="showDashboard()" [disabled]="busy()"
+                [attr.aria-current]="officerView() === 'dashboard' ? 'page' : null">Dashboard</button>
+      </nav>
+    }
     <div class="page-header">
-      <h1>{{ isOfficer() ? 'Claims queue' : 'My claims' }}</h1>
+      <h1>{{ isOfficer() ? (officerView() === 'dashboard' ? 'Officer dashboard' : 'Claims queue') : 'My claims' }}</h1>
       <div class="button-row">
         <button type="button" class="outline" (click)="refresh()" [disabled]="busy()">Refresh</button>
         @if (!isOfficer()) {
@@ -67,6 +119,66 @@
       </section>
     }
 
+    @if (officerView() === 'dashboard') {
+      <section class="panel chart">
+        <h2>Estimated claim amounts</h2>
+        <form class="chart-filters" (ngSubmit)="applyChartFilter()">
+          <label>Incident date from
+            <input type="date" name="from" [(ngModel)]="chartFilter.from">
+          </label>
+          <label>Incident date through
+            <input type="date" name="through" [(ngModel)]="chartFilter.through">
+          </label>
+          <label>Currency
+            <select name="chartCurrency" [(ngModel)]="chartFilter.currency">
+              @for (code of currencies; track code) { <option [value]="code">{{ code }}</option> }
+            </select>
+          </label>
+          <button type="submit" [disabled]="busy()">Apply filters</button>
+        </form>
+        @if (chart(); as result) {
+          <dl class="claim-facts chart-facts" aria-live="polite">
+            <div><dt>Matching claims</dt><dd>{{ result.total }}</dd></div>
+            <div><dt>Lowest estimate</dt>
+              <dd>{{ result.minimum === null ? 'None' : (result.minimum | currency:chartCurrency():'code') }}</dd>
+            </div>
+            <div><dt>Highest estimate</dt>
+              <dd>{{ result.maximum === null ? 'None' : (result.maximum | currency:chartCurrency():'code') }}</dd>
+            </div>
+          </dl>
+          @if (result.claims.length) {
+            <p class="muted chart-instruction">Select a bar to open the claim.</p>
+            <ul class="chart-bars" aria-label="Claim amounts by incident date">
+              @for (claim of result.claims; track claim.id) {
+                <li>
+                  <button type="button" class="chart-bar" [disabled]="busy()" (click)="open(claim.id)">
+                    <span class="chart-label">
+                      <strong>{{ claim.incidentDate | date:'d MMM yyyy' }}</strong>
+                      <span>{{ labels[claim.type] }} · {{ claim.id.slice(0, 8) }}</span>
+                    </span>
+                    <span class="chart-track" aria-hidden="true">
+                      <span [style.width.%]="100 * claim.amount / (result.maximum ?? 1)"></span>
+                    </span>
+                    <strong>{{ claim.amount | currency:chartCurrency():'code' }}</strong>
+                  </button>
+                </li>
+              }
+            </ul>
+            @if (result.total > result.pageSize) {
+              <div class="button-row chart-pages">
+                <button type="button" class="outline" (click)="chartPage(result.page - 1)"
+                        [disabled]="busy() || result.page === 0">Previous</button>
+                <span class="muted">Page {{ result.page + 1 }}</span>
+                <button type="button" class="outline" (click)="chartPage(result.page + 1)"
+                        [disabled]="busy() || (result.page + 1) * result.pageSize >= result.total">Next</button>
+              </div>
+            }
+          } @else {
+            <p class="muted chart-instruction">No claims match these filters.</p>
+          }
+        }
+      </section>
+    } @else {
     <div class="workspace">
       <section class="panel claim-list" aria-label="Claims list">
         <h2>{{ isOfficer() ? 'All claims' : 'Reported incidents' }}</h2>
@@ -120,7 +232,7 @@
       } @else if (selected(); as claim) {
         <section class="panel detail">
           <div class="detail-heading">
-            <h2>{{ labels[claim.type] }} claim</h2>
+            <h2 id="claim-detail-title" tabindex="-1">{{ labels[claim.type] }} claim</h2>
             <span class="badge" [attr.data-status]="claim.status">{{ labels[claim.status] }}</span>
           </div>
           <p class="muted reference">Reference {{ claim.id }}</p>
@@ -192,5 +304,6 @@
         <section class="panel detail empty"><p class="muted">Select a claim to view its details.</p></section>
       }
     </div>
+    }
   }
 </main>

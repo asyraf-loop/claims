@@ -1,9 +1,11 @@
 package claims;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -13,6 +15,20 @@ interface ClaimRepository extends JpaRepository<Claim, UUID> {
     List<Claim> findAllByOrderByUpdatedAtDescIdDesc();
     List<Claim> findByClaimantOrderByUpdatedAtDescIdDesc(String claimant);
     Optional<Claim> findByIdAndClaimant(UUID id, String claimant);
+    List<Claim> findByCurrencyAndIncidentDateBetweenOrderByIncidentDateDescIdDesc(
+            String currency, LocalDate from, LocalDate through, Pageable page);
+
+    interface AmountRange {
+        long getTotal();
+        BigDecimal getMinimum();
+        BigDecimal getMaximum();
+    }
+
+    @Query("""
+            select count(c) as total, min(c.estimatedLoss) as minimum, max(c.estimatedLoss) as maximum
+            from Claim c where c.currency = :currency and c.incidentDate between :from and :through
+            """)
+    AmountRange estimateRange(String currency, LocalDate from, LocalDate through);
 
     interface StatusCount {
         Claim.Status getStatus();

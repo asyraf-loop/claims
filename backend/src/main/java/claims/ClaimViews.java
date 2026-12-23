@@ -35,4 +35,7 @@ final class ClaimViews {
     record Workload(String officer, long total) {}
     record Exposure(String currency, BigDecimal amount) {}
     record Summary(Map<Claim.Status, Long> byStatus, List<Workload> openWorkload, List<Exposure> outstandingExposure) {}
+    record Estimate(UUID id, Claim.Type type, LocalDate incidentDate, Claim.Status status, BigDecimal amount) {}
+    record EstimateChart(long total, BigDecimal minimum, BigDecimal maximum, int page, int pageSize,
+                         List<Estimate> claims) {}
 }

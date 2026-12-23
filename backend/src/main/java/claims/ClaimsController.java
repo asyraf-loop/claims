@@ -2,6 +2,8 @@ package claims;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
@@ -10,6 +12,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -21,7 +24,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.net.URI;
@@ -32,6 +37,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api")
 class ClaimsController {
+    private static final String SUPPORTED_CURRENCIES = "MYR|SGD|HKD|AUD|THB|IDR";
     private final ClaimsService claims;
 
     ClaimsController(ClaimsService claims) {
@@ -43,7 +49,7 @@ class ClaimsController {
             @NotNull Claim.Type type,
             @NotNull @PastOrPresent LocalDate incidentDate,
             @NotBlank @Size(max = 2000) String description,
-            @NotBlank @Pattern(regexp = "MYR|SGD|HKD|AUD|THB|IDR") String currency,
+            @NotBlank @Pattern(regexp = SUPPORTED_CURRENCIES) String currency,
             @NotNull @Positive @Digits(integer = 12, fraction = 2) BigDecimal estimatedLoss) {}
     record Note(@NotBlank @Size(max = 2000) String note) {}
     enum Outcome { SETTLE, REJECT }
@@ -97,6 +103,20 @@ class ClaimsController {
     @GetMapping("/staff/summary")
     ClaimViews.Summary summary() {
         return claims.summary();
+    }
+
+    @GetMapping("/staff/claim-amounts")
+    ClaimViews.EstimateChart estimates(
+            @RequestParam(defaultValue = "MYR") @Pattern(regexp = SUPPORTED_CURRENCIES) String currency,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate through,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(100000000) int page) {
+        LocalDate first = from == null ? LocalDate.of(1, 1, 1) : from;
+        LocalDate last = through == null ? LocalDate.of(9999, 12, 31) : through;
+        if (last.isBefore(first)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The end date must be on or after the start date.");
+        }
+        return claims.estimates(currency, first, last, page);
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)

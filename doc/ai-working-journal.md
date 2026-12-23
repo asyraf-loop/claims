@@ -23,3 +23,10 @@
 - **Verification.** Six Spring integration tests passed and Angular produced a production bundle. Chromium completed the claimant/officer settlement flow, confirmed the claim dropped out of exposure, and checked the claimant detail at a 390-pixel viewport. The rejection path passed at the API boundary.
 - **Scope still open for production.** Replace demo identities with the company's identity provider, plan data access by market, and validate schema and queries against the target database. The assessment demo uses an approved amount as a decision record and performs no payment.
 - **Restart check.** The packaged Spring Boot app restored a saved claim and its history after shutdown and restart against a temporary file-backed H2 database.
+
+## Account and dashboard follow-up
+
+- **Prompt.** The candidate confirmed the original flow worked, then requested login, password reset, claimant registration, and an officer dashboard with date filtering and clickable claims.
+- **AI choice.** Keep the officer role on seeded staff accounts. Persist claimant accounts and use the existing Spring Security stack for sessions. A claimant saves a recovery code at registration and gets a replacement when resetting a password. The demo needs no email service.
+- **AI choice.** Chart individual estimated losses by incident date and currency. Use a bar per claim so that a selection can open one detail directly. Keep the existing workload and outstanding-exposure summary.
+- **Verification.** Eight backend integration tests and the Angular build passed. Chromium repeated the settlement workflow and verified new-account sign-in, recovery, date-range filtering, and chart drill-down. The Windows-local demo restarted on port 4200 and kept the existing claim.

@@ -119,3 +119,49 @@ textarea { resize: vertical; }
   main, .header-inner { padding-inline: .85rem; }
   .summary, .fields { grid-template-columns: 1fr; }
 }
+
+.sign-in form { margin: 1.15rem 0 .55rem; }
+.sign-in p.field-hint { color: var(--muted); font-size: .85rem; margin: 0; }
+.sign-in .recovery-code { font-family: ui-monospace, monospace; margin-bottom: 1rem; }
+.auth-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; }
+.text-button { color: var(--accent); background: transparent; border-color: transparent; padding-inline: .45rem; }
+.text-button:hover:not(:disabled) { color: var(--accent); background: #e9f3ef; }
+.sign-in-options { border-top: 1px solid var(--border); margin-top: .8rem; padding-top: .9rem; }
+.officer-nav { display: flex; gap: .6rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border); }
+.officer-nav button { border-radius: 0; padding-inline: .85rem; border-bottom-width: 3px; }
+.officer-nav [aria-current="page"] { border-bottom-color: var(--accent); }
+.chart h2 { margin-bottom: .9rem; }
+.chart-filters { grid-template-columns: 1fr 1fr minmax(95px, .7fr) auto; align-items: end; margin-bottom: .9rem; }
+.chart-facts { margin-bottom: .85rem; }
+.chart-instruction { margin: .6rem 0; }
+.chart-bars { margin: 0; padding: 0; list-style: none; }
+.chart-bar {
+  display: grid;
+  grid-template-columns: minmax(120px, .85fr) minmax(45px, 2fr) minmax(92px, auto);
+  align-items: center;
+  gap: .65rem;
+  width: 100%;
+  padding: .55rem .4rem;
+  background: transparent;
+  color: var(--ink);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  font-size: .9rem;
+  text-align: left;
+}
+.chart-bar:hover:not(:disabled) { background: #edf5f1; }
+.chart-label { display: grid; gap: .15rem; }
+.chart-label span { color: var(--muted); font-size: .8rem; font-weight: 400; }
+.chart-track { height: .65rem; background: #e5eeeb; border-radius: 4px; overflow: hidden; }
+.chart-track span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.chart-bar > strong { text-align: right; font-variant-numeric: tabular-nums; }
+.chart-pages { margin-top: .85rem; }
+
+@media (max-width: 680px) {
+  .chart-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chart-bar { grid-template-columns: minmax(105px, 1fr) minmax(35px, 1fr) 85px; gap: .45rem; }
+}
+@media (max-width: 380px) {
+  .chart-filters { grid-template-columns: 1fr; }
+  .chart-bar { grid-template-columns: minmax(85px, 1fr) minmax(20px, .65fr) 80px; gap: .25rem; }
+}

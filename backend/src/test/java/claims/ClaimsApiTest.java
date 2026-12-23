@@ -125,6 +125,73 @@ class ClaimsApiTest {
                         .value(org.hamcrest.Matchers.contains("SUBMITTED", "ASSIGNED")));
     }
 
+    @Test
+    void newAccountSignsInAndRecoveryRotatesTheCodeAndRevokesAnOldSession() throws Exception {
+        var beforeRegistration = anonymousSession();
+        String account = "new.claimant";
+        String firstPassword = "initial password 212";
+        String nextPassword = "replacement password 328";
+        String registration = json.writeValueAsString(java.util.Map.of(
+                "username", account, "password", firstPassword, "role", "OFFICER"));
+        mvc.perform(post("/api/auth/register").contentType("application/json").content(registration))
+                .andExpect(status().isForbidden());
+        var registered = command(beforeRegistration, "/api/auth/register", registration)
+                .andExpect(status().isCreated()).andReturn();
+        String code = json.readTree(registered.getResponse().getContentAsString()).get("recoveryCode").asText();
+        var authenticated = passwordLogin(beforeRegistration, account, firstPassword)
+                .andExpect(status().isNoContent()).andReturn();
+        var oldSession = (MockHttpSession) authenticated.getRequest().getSession(false);
+        mvc.perform(get("/api/me").session(oldSession)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("CLAIMANT"));
+        mvc.perform(get("/api/staff/claim-amounts").session(oldSession)).andExpect(status().isForbidden());
+
+        var recoverySession = anonymousSession();
+        String reset = json.writeValueAsString(java.util.Map.of(
+                "username", account, "password", nextPassword, "recoveryCode", code));
+        command(recoverySession, "/api/auth/reset-password", reset)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recoveryCode").value(org.hamcrest.Matchers.not(code)));
+        command(recoverySession, "/api/auth/reset-password", reset).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/me").session(oldSession)).andExpect(status().isUnauthorized());
+        passwordLogin(anonymousSession(), account, firstPassword).andExpect(status().isUnauthorized());
+
+        var login = passwordLogin(anonymousSession(), account, nextPassword)
+                .andExpect(status().isNoContent()).andReturn();
+        var current = (MockHttpSession) login.getRequest().getSession(false);
+        var identity = mvc.perform(get("/api/me").session(current)).andExpect(status().isOk()).andReturn();
+        String csrf = json.readTree(identity.getResponse().getContentAsString()).get("csrfToken").asText();
+        mvc.perform(post("/api/auth/logout").session(current).header("X-CSRF-TOKEN", csrf))
+                .andExpect(status().isNoContent());
+        assert current.isInvalid();
+    }
+
+    @Test
+    void amountChartFiltersInclusiveIncidentDatesAndCurrencyAndLinksToClaim() throws Exception {
+        var claimant = login("claimant");
+        var officer = login("officer");
+        fileClaim(claimant, "IDR", "1000.00", "2025-01-01");
+        String first = fileClaim(claimant, "IDR", "2000.00", "2025-01-02");
+        String second = fileClaim(claimant, "IDR", "4500.00", "2025-01-04");
+        fileClaim(claimant, "IDR", "9000.00", "2025-01-05");
+        fileClaim(claimant, "MYR", "10000.00", "2025-01-03");
+
+        var chart = get("/api/staff/claim-amounts")
+                .param("currency", "IDR").param("from", "2025-01-02").param("through", "2025-01-04");
+        mvc.perform(chart.header("Authorization", officer.authorization())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.minimum").value(2000))
+                .andExpect(jsonPath("$.maximum").value(4500))
+                .andExpect(jsonPath("$.claims[*].id").value(org.hamcrest.Matchers.contains(second, first)));
+        mvc.perform(get("/api/claims/" + first).header("Authorization", officer.authorization()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(first));
+        mvc.perform(get("/api/staff/claim-amounts").param("from", "2025-02-01").param("through", "2025-01-01")
+                        .header("Authorization", officer.authorization()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/staff/claim-amounts").param("currency", "USD")
+                        .header("Authorization", officer.authorization()))
+                .andExpect(status().isBadRequest());
+    }
+
     private void assertExposure(Login officer, String currency, int amount) throws Exception {
         mvc.perform(get("/api/staff/summary").header("Authorization", officer.authorization()))
                 .andExpect(status().isOk())
@@ -140,17 +207,33 @@ class ClaimsApiTest {
     }
 
     private String fileClaim(Login claimant, String currency, String estimate) throws Exception {
+        return fileClaim(claimant, currency, estimate, "2025-01-02");
+    }
+
+    private String fileClaim(Login claimant, String currency, String estimate, String date) throws Exception {
         var response = command(claimant, "/api/claims", """
-                {"type":"MOTOR","incidentDate":"2025-01-02","description":"Rear bumper damaged",
+                {"type":"MOTOR","incidentDate":"%s","description":"Rear bumper damaged",
                 "currency":"%s","estimatedLoss":%s}
-                """.formatted(currency, estimate)).andExpect(status().isCreated()).andReturn();
+                """.formatted(date, currency, estimate)).andExpect(status().isCreated()).andReturn();
         return json.readTree(response.getResponse().getContentAsString()).get("id").asText();
     }
 
     private ResultActions command(Login credentials, String url, String payload) throws Exception {
-        return mvc.perform(post(url).session(credentials.session())
-                .header("Authorization", credentials.authorization()).header("X-CSRF-TOKEN", credentials.csrf())
-                .contentType("application/json").content(payload));
+        var request = post(url).session(credentials.session())
+                .header("X-CSRF-TOKEN", credentials.csrf()).contentType("application/json").content(payload);
+        if (credentials.authorization() != null) request.header("Authorization", credentials.authorization());
+        return mvc.perform(request);
+    }
+
+    private Login anonymousSession() throws Exception {
+        var response = mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk()).andReturn();
+        String csrf = json.readTree(response.getResponse().getContentAsString()).get("csrfToken").asText();
+        return new Login(null, (MockHttpSession) response.getRequest().getSession(false), csrf);
+    }
+
+    private ResultActions passwordLogin(Login credentials, String username, String password) throws Exception {
+        return mvc.perform(post("/api/auth/login").session(credentials.session()).header("X-CSRF-TOKEN", credentials.csrf())
+                .contentType("application/x-www-form-urlencoded").param("username", username).param("password", password));
     }
 
     private static String authorization(String user) {

@@ -1,8 +1,10 @@
 package claims;
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -16,6 +18,7 @@ import java.util.UUID;
 @Service
 @Transactional(readOnly = true)
 class ClaimsService {
+    private static final int CHART_PAGE_SIZE = 20;
     private static final EnumSet<Claim.Status> OPEN = EnumSet.of(
             Claim.Status.SUBMITTED, Claim.Status.IN_REVIEW, Claim.Status.AWAITING_INFORMATION);
 
@@ -73,7 +76,7 @@ class ClaimsService {
         return ClaimViews.Detail.from(claim);
     }
 
-    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     ClaimViews.Summary summary() {
         var counts = new EnumMap<Claim.Status, Long>(Claim.Status.class);
         for (Claim.Status status : Claim.Status.values()) {
@@ -85,6 +88,18 @@ class ClaimsService {
         var exposure = claims.sumOpenExposure(OPEN).stream()
                 .map(row -> new ClaimViews.Exposure(row.getCurrency(), row.getAmount())).toList();
         return new ClaimViews.Summary(counts, workload, exposure);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    ClaimViews.EstimateChart estimates(String currency, LocalDate from, LocalDate through, int page) {
+        var range = claims.estimateRange(currency, from, through);
+        var rows = claims.findByCurrencyAndIncidentDateBetweenOrderByIncidentDateDescIdDesc(
+                currency, from, through, PageRequest.of(page, CHART_PAGE_SIZE)).stream()
+                .map(claim -> new ClaimViews.Estimate(claim.id, claim.type, claim.incidentDate, claim.status,
+                        claim.estimatedLoss))
+                .toList();
+        return new ClaimViews.EstimateChart(range.getTotal(), range.getMinimum(), range.getMaximum(),
+                page, CHART_PAGE_SIZE, rows);
     }
 
     private Claim find(UUID id) {
