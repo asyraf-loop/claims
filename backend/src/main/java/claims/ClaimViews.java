@@ -43,6 +43,12 @@ final class ClaimViews {
     record Workload(String officer, String label, long total) {}
     record Exposure(String currency, BigDecimal amount) {}
     record Summary(Map<Claim.Status, Long> byStatus, List<Workload> openWorkload, List<Exposure> outstandingExposure) {}
+    record ActionItem(UUID id, Claim.Type type, LocalDate incidentDate, String description, Instant waitingSince) {
+        static ActionItem from(Claim claim, Instant waitingSince) {
+            return new ActionItem(claim.id, claim.type, claim.incidentDate, claim.description, waitingSince);
+        }
+    }
+    record ActionQueue(List<ActionItem> replies, List<ActionItem> unassigned) {}
     record Estimate(UUID id, Claim.Type type, LocalDate incidentDate, Claim.Status status, BigDecimal amount) {}
     record EstimateChart(long total, BigDecimal minimum, BigDecimal maximum, int page, int pageSize,
                          List<Estimate> claims) {}

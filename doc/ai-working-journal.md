@@ -57,3 +57,9 @@
 - **Prompt.** Add evidence uploads to the existing information-request workflow.
 - **AI choice.** Attach one PDF, PNG, or JPEG to a claimant's response. Keep text-only responses available. Save the file and history change together in the database, and use the existing claim access rules for downloads.
 - **Verification.** Fifteen API tests passed. Chromium rejected a disallowed file, uploaded a synthetic estimate, downloaded the same bytes as an officer, and completed settlement. Windows reached the updated app and the previous claim remained in the local database.
+
+## Officer action queue
+
+- **Prompt.** Add a Needs my action view for new claimant replies and unassigned claims.
+- **AI choice.** Show replies only to the assigned officer and sort them by the latest reply. Keep opening a claim separate from progressing it. List unassigned claims by submission time and remove them when picked up.
+- **Verification.** Sixteen API tests passed. Chromium verified both groups, focus on the latest reply, evidence download, and removal from the action queue after settlement.

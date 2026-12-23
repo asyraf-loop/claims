@@ -56,12 +56,14 @@ If `backend/data/officer-activation.txt` already exists in your local workspace,
 ## Walk through a claim
 
 1. As a claimant, report a motor incident with an estimated loss of MYR 1,250.
-2. As an officer, open **Overview** to see the status counts and outstanding exposure. Find the incident in **Claims queue**, assign it to yourself, and request a repair estimate.
+2. As an officer, open **Overview** to see the status counts and outstanding exposure. Open **Needs my action**, pick the incident from **Unassigned claims**, assign it to yourself, and request a repair estimate.
 3. As the claimant, open the claim, select **Provide information**, and attach a synthetic repair estimate as a PDF, PNG, or JPEG up to 5 MB. You can also send a text-only response.
-4. As the officer, download the estimate from **Claim history**, then settle the claim for MYR 1,100 or record a rejection. The estimated loss drops out of outstanding exposure.
+4. As the officer, select the incident under **New replies on my claims** to jump to the reply in **Claim history**. Download the estimate, then settle the claim for MYR 1,100 or record a rejection. The claim leaves the action queue and its estimated loss drops out of outstanding exposure.
 5. As the claimant, reopen the claim to see its decision and history.
 
 **Claims queue** supports search by reference, type, or description and filtering by status. **Claim amounts** compares estimated losses by currency and incident-date range. The date endpoints are inclusive. Select a bar to open that claim. The chart includes any matching claim, while outstanding exposure sums open claims only, separately by currency.
+
+**Needs my action** lists each group's oldest items first. Unassigned claims leave when an officer picks them up. Claimant replies remain in the assigned officer's queue until that officer asks for more information or records a decision.
 
 ## Architecture
 
@@ -89,6 +91,7 @@ Claims reference a stable internal account ID. The backend checks ownership for 
 | `POST /api/staff/claims/{id}/request-information` | Ask the claimant for more information |
 | `POST /api/staff/claims/{id}/decision` | Settle or reject a claim |
 | `GET /api/staff/summary`, `GET /api/staff/claim-amounts` | Read workload and exposure totals or filter estimated losses by currency and date |
+| `GET /api/staff/needs-action` | List replies assigned to the current officer and unassigned claims, oldest first |
 
 To sign in through the API, get a token from `GET /api/auth/csrf`. Send the session cookie and the token in the `X-CSRF-TOKEN` header with the URL-encoded `email` and `password`. After sign-in, get the new CSRF token from `GET /api/me` before making authenticated writes.
 

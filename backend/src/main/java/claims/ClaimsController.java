@@ -133,6 +133,11 @@ class ClaimsController {
         return claims.summary();
     }
 
+    @GetMapping("/staff/needs-action")
+    ClaimViews.ActionQueue needsAction(Authentication user) {
+        return claims.needsAction(user.getName());
+    }
+
     @GetMapping("/staff/claim-amounts")
     ClaimViews.EstimateChart estimates(
             @RequestParam(defaultValue = "MYR") @Pattern(regexp = SUPPORTED_CURRENCIES) String currency,

@@ -67,6 +67,8 @@
         @if (isOfficer()) {
           <button type="button" (click)="showOverview()" [disabled]="busy()"
                   [attr.aria-current]="officerView() === 'overview' ? 'page' : null">Overview</button>
+          <button type="button" (click)="showActionQueue()" [disabled]="busy()"
+                  [attr.aria-current]="officerView() === 'needs-action' ? 'page' : null">Needs my action</button>
           <button type="button" (click)="officerView.set('queue')" [disabled]="busy()"
                   [attr.aria-current]="officerView() === 'queue' ? 'page' : null">Claims queue</button>
           <button type="button" (click)="showDashboard()" [disabled]="busy()"
@@ -92,9 +94,7 @@
         @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
         @if (notice()) { <p class="alert notice" role="status">{{ notice() }}</p> }
         <div class="page-header">
-          <h1>{{ isOfficer()
-            ? (officerView() === 'overview' ? 'Officer overview' : officerView() === 'dashboard' ? 'Claim amounts' : 'Claims queue')
-            : creating() ? 'Report an incident' : 'My claims' }}</h1>
+          <h1>{{ isOfficer() ? officerTitles[officerView()] : creating() ? 'Report an incident' : 'My claims' }}</h1>
           @if (!creating()) {
             <button type="button" class="outline" (click)="refresh()" [disabled]="busy()">Refresh</button>
           }
@@ -127,7 +127,41 @@
         </section>
       }
     }
-    @if (isOfficer() && officerView() === 'dashboard') {
+    @if (isOfficer() && officerView() === 'needs-action') {
+      <div class="action-groups">
+        @for (group of actionGroups(); track group.id) {
+          <section class="panel action-group" [attr.aria-labelledby]="'action-group-' + group.id">
+            <div class="list-heading">
+              <h2 [id]="'action-group-' + group.id">{{ group.title }}</h2>
+              <span class="role-tag">{{ group.items.length }} waiting</span>
+            </div>
+            @if (group.items.length) {
+              <p class="muted action-order">Oldest first</p>
+              <ul class="claim-table">
+                @for (claim of group.items; track claim.id) {
+                  <li>
+                    <button type="button" class="claim-row action-row" [disabled]="busy()"
+                            (click)="open(claim.id, group.focusReply)">
+                      <span class="row-incident">
+                        <strong>{{ labels[claim.type] }} · {{ claim.incidentDate | date:'d MMM yyyy' }}</strong>
+                        <span class="row-description">{{ claim.description }}</span>
+                        <span class="row-reference">{{ claim.id.slice(0, 8) }}</span>
+                      </span>
+                      <span class="action-time">
+                        <span>{{ group.timeLabel }}</span>
+                        <time [attr.datetime]="claim.waitingSince">{{ claim.waitingSince | date:'d MMM yyyy, h:mm a' }}</time>
+                      </span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="empty-state muted">{{ group.emptyMessage }}</p>
+            }
+          </section>
+        }
+      </div>
+    } @else if (isOfficer() && officerView() === 'dashboard') {
       <section class="panel chart">
         <h2>Estimated claim amounts</h2>
         <form class="chart-filters" (ngSubmit)="applyChartFilter()">
@@ -342,7 +376,7 @@
           <h3>Claim history</h3>
           <ol class="history">
             @for (event of claim.history; track $index) {
-              <li>
+              <li [id]="'claim-event-' + $index" tabindex="-1">
                 <strong>{{ labels[event.eventType] }}</strong>
                 <span class="muted">{{ event.actor }} · {{ event.occurredAt | date:'d MMM, h:mm a' }}</span>
                 @if (event.note) { <p class="claim-text">{{ event.note }}</p> }

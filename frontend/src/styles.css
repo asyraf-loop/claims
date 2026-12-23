@@ -122,6 +122,11 @@ button.text-button { padding-inline: .45rem; }
 .claim-table-labels { padding: .55rem .65rem; border-radius: 6px; background: #edf2f9; color: var(--muted); font-size: .8rem; font-weight: 650; }
 .claim-row { width: 100%; min-height: 60px; text-align: left; background: white; color: var(--ink); padding: .66rem; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
 .claim-row:hover:not(:disabled), .claim-row[aria-pressed="true"] { background: #edf3ff; }
+.action-groups { display: grid; gap: .9rem; }
+.action-order { margin-bottom: .4rem; }
+.claim-row.action-row { grid-template-columns: minmax(0, 1fr) minmax(95px, auto); }
+.action-time { display: grid; gap: .15rem; color: var(--muted); font-size: .75rem; text-align: right; }
+.action-time time { color: var(--ink); font-weight: 600; }
 .row-incident { display: grid; gap: .15rem; min-width: 0; }
 .row-description { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .84rem; font-weight: 400; }
 .row-reference { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .75rem; color: var(--muted); font-weight: 400; }
@@ -202,6 +207,7 @@ textarea { resize: vertical; }
   .claim-row { grid-template-columns: minmax(0, 1fr) auto; gap: .25rem .5rem; }
   .claim-row .badge { grid-column: 2; grid-row: 2; justify-self: end; }
   .claim-row .row-incident { grid-row: 1 / 3; }
+  .action-row .row-incident { grid-row: auto; }
   .row-amount { text-align: right; }
   .chart-bar { gap: .35rem; font-size: .8rem; }
 }

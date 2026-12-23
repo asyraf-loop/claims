@@ -113,6 +113,15 @@ class ClaimsService {
         return new ClaimViews.Summary(counts, workload, exposure);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    ClaimViews.ActionQueue needsAction(String officer) {
+        var replies = claims.findOpenReplies(officer, Claim.Status.IN_REVIEW, Claim.EventType.INFORMATION_RECEIVED)
+                .stream().map(row -> ClaimViews.ActionItem.from(row.getClaim(), row.getRepliedAt())).toList();
+        var unassigned = claims.findByStatusAndOfficerIsNullOrderByUpdatedAtAscIdAsc(Claim.Status.SUBMITTED)
+                .stream().map(claim -> ClaimViews.ActionItem.from(claim, claim.updatedAt)).toList();
+        return new ClaimViews.ActionQueue(replies, unassigned);
+    }
+
     private ClaimViews.Detail staffDetail(Claim claim) {
         return staffDetail(claim, accounts.officers(false));
     }

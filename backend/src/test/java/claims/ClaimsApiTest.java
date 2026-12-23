@@ -47,6 +47,7 @@ class ClaimsApiTest {
         fixture("departing", "OFFICER", true);
         fixture("retired", "OFFICER", false);
         fixture("evidence-owner", "CLAIMANT", true);
+        fixture("queue-officer", "OFFICER", true);
     }
 
     private void fixture(String name, String role, boolean enabled) {
@@ -61,6 +62,61 @@ class ClaimsApiTest {
     @Test
     void anonymousRequestsCannotReadClaims() throws Exception {
         mvc.perform(get("/api/claims")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void officerActionQueueOrdersWorkAndRemovesItemsWhenTheyProgress() throws Exception {
+        String queue = "/api/staff/needs-action";
+        var owner = login("evidence-owner");
+        var officer = login("queue-officer");
+        var otherOfficer = login("officer2");
+        mvc.perform(get(queue)).andExpect(status().isUnauthorized());
+        mvc.perform(get(queue).session(owner.session())).andExpect(status().isForbidden());
+
+        String olderSubmission = fileClaim(owner, "MYR", "700");
+        String newerSubmission = fileClaim(owner, "MYR", "850");
+        String laterReply = waitingForInformation(owner, officer);
+        String earlierReply = waitingForInformation(owner, officer);
+        String stillWaiting = waitingForInformation(owner, officer);
+        String anotherOfficersClaim = waitingForInformation(owner, otherOfficer);
+        for (String claim : java.util.List.of(earlierReply, laterReply, anotherOfficersClaim)) {
+            command(owner, "/api/claims/" + claim + "/respond", "{\"note\":\"Here is the estimate.\"}")
+                    .andExpect(status().isOk());
+        }
+
+        mvc.perform(get(queue).session(officer.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.replies[*].id")
+                        .value(org.hamcrest.Matchers.contains(earlierReply, laterReply)))
+                .andExpect(jsonPath("$.replies[0].waitingSince").isNotEmpty())
+                .andExpect(jsonPath("$.unassigned[*].id")
+                        .value(org.hamcrest.Matchers.containsInRelativeOrder(olderSubmission, newerSubmission)))
+                .andExpect(jsonPath("$.unassigned[*].id").value(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.hasItem(stillWaiting))));
+        mvc.perform(get(queue).session(otherOfficer.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.replies[*].id").value(org.hamcrest.Matchers.hasItem(anotherOfficersClaim)))
+                .andExpect(jsonPath("$.replies[*].id")
+                        .value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(earlierReply))));
+
+        command(officer, "/api/staff/claims/" + olderSubmission + "/assign", "{}")
+                .andExpect(status().isOk());
+        command(officer, "/api/staff/claims/" + earlierReply + "/request-information",
+                "{\"note\":\"Please provide the itemized estimate.\"}").andExpect(status().isOk());
+        mvc.perform(get(queue).session(officer.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.replies[*].id").value(org.hamcrest.Matchers.contains(laterReply)));
+        command(owner, "/api/claims/" + earlierReply + "/respond", "{\"note\":\"Here is the itemized estimate.\"}")
+                .andExpect(status().isOk());
+        mvc.perform(get(queue).session(officer.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.replies[*].id")
+                        .value(org.hamcrest.Matchers.contains(laterReply, earlierReply)));
+        command(officer, "/api/staff/claims/" + laterReply + "/decision",
+                "{\"outcome\":\"REJECT\",\"note\":\"Outside coverage.\"}").andExpect(status().isOk());
+        command(officer, "/api/staff/claims/" + earlierReply + "/request-information",
+                "{\"note\":\"Please confirm the date.\"}").andExpect(status().isOk());
+        mvc.perform(get(queue).session(officer.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.replies").isEmpty())
+                .andExpect(jsonPath("$.unassigned[*].id").value(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.hasItem(olderSubmission))))
+                .andExpect(jsonPath("$.unassigned[*].id").value(org.hamcrest.Matchers.hasItem(newerSubmission)));
     }
 
     @Test

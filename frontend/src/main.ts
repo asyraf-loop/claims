@@ -40,6 +40,9 @@ type Chart = {
 };
 type ChartFilter = { currency: string; from: string; through: string };
 type AuthMode = 'login' | 'register' | 'reset';
+type OfficerView = 'overview' | 'needs-action' | 'queue' | 'dashboard';
+type ActionItem = Pick<Claim, 'id' | 'type' | 'incidentDate' | 'description'> & { waitingSince: string };
+type ActionQueue = { replies: ActionItem[]; unassigned: ActionItem[] };
 
 class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -60,7 +63,21 @@ class ClaimsApp {
   readonly notice = signal('');
   readonly authMode = signal<AuthMode>('login');
   readonly issuedRecovery = signal('');
-  readonly officerView = signal<'overview' | 'queue' | 'dashboard'>('overview');
+  readonly officerView = signal<OfficerView>('overview');
+  readonly officerTitles: Record<OfficerView, string> = {
+    overview: 'Officer overview', 'needs-action': 'Needs my action', queue: 'Claims queue', dashboard: 'Claim amounts',
+  };
+  readonly actionQueue = signal<ActionQueue | null>(null);
+  readonly actionGroups = computed(() => {
+    const queue = this.actionQueue();
+    if (!queue) return [];
+    return [
+      { id: 'replies', title: 'New replies on my claims', timeLabel: 'Reply received',
+        emptyMessage: 'No claimant replies are waiting for your review.', items: queue.replies, focusReply: true },
+      { id: 'unassigned', title: 'Unassigned claims', timeLabel: 'Submitted',
+        emptyMessage: 'No claims are waiting to be picked up.', items: queue.unassigned, focusReply: false },
+    ];
+  });
   readonly chart = signal<Chart | null>(null);
   readonly chartCurrency = signal('MYR');
   readonly creating = signal(false);
@@ -169,6 +186,7 @@ class ClaimsApp {
     this.creating.set(false);
     this.cancelAction();
     this.chart.set(null);
+    this.actionQueue.set(null);
     this.officerView.set('overview');
     this.statusFilter.set('ALL');
     this.search.set('');
@@ -184,6 +202,8 @@ class ClaimsApp {
       await this.reload();
       if (this.officerView() === 'dashboard') {
         await this.loadChart(this.appliedFilter, this.chart()?.page ?? 0);
+      } else if (this.officerView() === 'needs-action') {
+        await this.loadActionQueue();
       }
       const previous = this.selected();
       if (previous) {
@@ -192,13 +212,17 @@ class ClaimsApp {
     });
   }
 
-  open(id: string) {
+  open(id: string, focusReply = false) {
     return this.run(async () => {
-      this.selected.set(await this.api<Detail>('/claims/' + id));
+      const claim = await this.api<Detail>('/claims/' + id);
+      this.selected.set(claim);
       this.creating.set(false);
       this.cancelAction();
       if (this.isOfficer()) this.officerView.set('queue');
-      requestAnimationFrame(() => document.getElementById('claim-detail-title')?.focus());
+      const recentReply = focusReply ? claim.history.reduce(
+        (latest, event, index) => event.eventType === 'INFORMATION_RECEIVED' ? index : latest, -1) : -1;
+      const focusId = recentReply >= 0 ? 'claim-event-' + recentReply : 'claim-detail-title';
+      requestAnimationFrame(() => document.getElementById(focusId)?.focus());
     });
   }
 
@@ -207,6 +231,19 @@ class ClaimsApp {
       await this.loadChart(this.appliedFilter, this.chart()?.page ?? 0);
       this.officerView.set('dashboard');
     });
+  }
+
+  showActionQueue() {
+    return this.run(async () => {
+      await this.loadActionQueue();
+      this.selected.set(null);
+      this.cancelAction();
+      this.officerView.set('needs-action');
+    });
+  }
+
+  private async loadActionQueue() {
+    this.actionQueue.set(await this.api<ActionQueue>('/staff/needs-action'));
   }
 
   showOverview() {
