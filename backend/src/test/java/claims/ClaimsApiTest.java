@@ -1,0 +1,161 @@
+package claims;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import java.util.Base64;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:claims-test;DB_CLOSE_DELAY=-1")
+@AutoConfigureMockMvc
+class ClaimsApiTest {
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+
+    @Test
+    void anonymousRequestsCannotReadClaims() throws Exception {
+        mvc.perform(get("/api/claims")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void claimantCanFileAClaimAndOtherClaimantsCannotReadIt() throws Exception {
+        var claimant = login("claimant");
+        String id = fileClaim(claimant, "MYR", "1250.00");
+        mvc.perform(get("/api/claims/" + id).header("Authorization", claimant.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUBMITTED"))
+                .andExpect(jsonPath("$.history[0].eventType").value("SUBMITTED"));
+        mvc.perform(get("/api/claims/" + id).header("Authorization", authorization("claimant2")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void assignedOfficerReviewsInformationAndSettlesClaim() throws Exception {
+        var claimant = login("claimant");
+        var officer = login("officer");
+        var otherOfficer = login("officer2");
+        String id = fileClaim(claimant, "THB", "1250.00");
+        String staffClaim = "/api/staff/claims/" + id;
+        String request = "{\"note\":\"Provide the repair estimate.\"}";
+        String decision = "{\"outcome\":\"SETTLE\",\"approvedAmount\":1100,\"note\":\"Estimate reviewed.\"}";
+
+        command(claimant, staffClaim + "/assign", "{}").andExpect(status().isForbidden());
+        command(officer, staffClaim + "/assign", "{}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.officer").value("officer"));
+        command(otherOfficer, staffClaim + "/assign", "{}").andExpect(status().isConflict());
+        command(otherOfficer, staffClaim + "/request-information", request).andExpect(status().isForbidden());
+        command(officer, staffClaim + "/request-information", request).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("AWAITING_INFORMATION"));
+        command(officer, staffClaim + "/decision", decision).andExpect(status().isConflict());
+        command(claimant, "/api/claims/" + id + "/respond", "{\"note\":\"The shop quoted THB 1100.\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_REVIEW"));
+
+        command(officer, staffClaim + "/decision", decision).andExpect(status().isOk());
+        command(officer, staffClaim + "/decision", decision).andExpect(status().isConflict());
+        mvc.perform(get("/api/claims/" + id).header("Authorization", claimant.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SETTLED"))
+                .andExpect(jsonPath("$.approvedAmount").value(1100))
+                .andExpect(jsonPath("$.history[*].eventType").value(org.hamcrest.Matchers.contains(
+                        "SUBMITTED", "ASSIGNED", "INFORMATION_REQUESTED", "INFORMATION_RECEIVED", "SETTLED")));
+    }
+
+    @Test
+    void closedClaimsStopContributingToExposureAcrossCurrencies() throws Exception {
+        var claimant = login("claimant");
+        var officer = login("officer");
+        String id = fileClaim(claimant, "SGD", "200.00");
+        fileClaim(claimant, "SGD", "320.00");
+        fileClaim(claimant, "AUD", "900.00");
+        mvc.perform(get("/api/staff/summary").header("Authorization", claimant.authorization()))
+                .andExpect(status().isForbidden());
+        assertExposure(officer, "SGD", 520);
+        assertExposure(officer, "AUD", 900);
+
+        String staffClaim = "/api/staff/claims/" + id;
+        command(officer, staffClaim + "/assign", "{}").andExpect(status().isOk());
+        command(officer, staffClaim + "/decision", "{\"outcome\":\"REJECT\",\"note\":\"Outside coverage.\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+        assertExposure(officer, "SGD", 320);
+        assertExposure(officer, "AUD", 900);
+    }
+
+    @Test
+    void rejectsMissingCsrfAndInvalidAmounts() throws Exception {
+        var claimant = login("claimant");
+        mvc.perform(post("/api/claims").header("Authorization", claimant.authorization()))
+                .andExpect(status().isForbidden());
+        command(claimant, "/api/claims", """
+                {"type":"MOTOR","incidentDate":"2025-01-02","description":"Damage",
+                "currency":"MYR","estimatedLoss":-1}
+                """).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0]").value(org.hamcrest.Matchers.startsWith("estimatedLoss")));
+    }
+
+    @Test
+    void twoOfficersCannotBothAssignTheSameClaim() throws Exception {
+        var claimant = login("claimant");
+        var first = login("officer");
+        var second = login("officer2");
+        String id = fileClaim(claimant, "HKD", "250.00");
+        String path = "/api/staff/claims/" + id + "/assign";
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var attempts = executor.invokeAll(java.util.List.<Callable<Integer>>of(
+                    () -> command(first, path, "{}").andReturn().getResponse().getStatus(),
+                    () -> command(second, path, "{}").andReturn().getResponse().getStatus()));
+            org.assertj.core.api.Assertions.assertThat(java.util.List.of(attempts.get(0).get(), attempts.get(1).get()))
+                    .containsExactlyInAnyOrder(200, 409);
+        }
+        mvc.perform(get("/api/claims/" + id).header("Authorization", claimant.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.history[*].eventType")
+                        .value(org.hamcrest.Matchers.contains("SUBMITTED", "ASSIGNED")));
+    }
+
+    private void assertExposure(Login officer, String currency, int amount) throws Exception {
+        mvc.perform(get("/api/staff/summary").header("Authorization", officer.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outstandingExposure[?(@.currency == '%s')].amount".formatted(currency))
+                        .value(org.hamcrest.Matchers.contains((double) amount)));
+    }
+
+    private Login login(String user) throws Exception {
+        var response = mvc.perform(get("/api/me").header("Authorization", authorization(user)))
+                .andExpect(status().isOk()).andReturn();
+        return new Login(authorization(user), (MockHttpSession) response.getRequest().getSession(false),
+                json.readTree(response.getResponse().getContentAsString()).get("csrfToken").asText());
+    }
+
+    private String fileClaim(Login claimant, String currency, String estimate) throws Exception {
+        var response = command(claimant, "/api/claims", """
+                {"type":"MOTOR","incidentDate":"2025-01-02","description":"Rear bumper damaged",
+                "currency":"%s","estimatedLoss":%s}
+                """.formatted(currency, estimate)).andExpect(status().isCreated()).andReturn();
+        return json.readTree(response.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private ResultActions command(Login credentials, String url, String payload) throws Exception {
+        return mvc.perform(post(url).session(credentials.session())
+                .header("Authorization", credentials.authorization()).header("X-CSRF-TOKEN", credentials.csrf())
+                .contentType("application/json").content(payload));
+    }
+
+    private static String authorization(String user) {
+        return "Basic " + Base64.getEncoder().encodeToString((user + ":claims-demo").getBytes(UTF_8));
+    }
+
+    private record Login(String authorization, MockHttpSession session, String csrf) {}
+}
