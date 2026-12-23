@@ -23,6 +23,10 @@ npm start
 
 Open [Claims Desk](http://127.0.0.1:4200/). The Angular server forwards API requests to Spring Boot on port 8080. Flyway applies database migrations at startup. The H2 database lives in `backend/data/` and keeps claims between restarts.
 
+## Deploy to a cloud server
+
+See the [deployment guide](doc/deployment.md) for running Claims Desk on an Ubuntu VPS or EC2 instance with Nginx, HTTPS, and systemd.
+
 ## Set up accounts
 
 | Role | How to get access |
