@@ -145,6 +145,16 @@ input, select, textarea { width: 100%; min-width: 0; padding: .6rem; border: 1px
 textarea { resize: vertical; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
 .action-form { border-top: 1px solid var(--border); padding-top: .85rem; }
+.evidence-field { display: grid; gap: .4rem; }
+.evidence-field input { padding: .48rem; }
+.evidence-field .text-button { justify-self: start; }
+.evidence-error { color: #7b2d24; font-size: .9rem; }
+.evidence-download {
+  display: inline-flex; flex-wrap: wrap; gap: .35rem .7rem; justify-self: start;
+  padding: .45rem .6rem; color: var(--accent); background: #edf3ff;
+  border-radius: 6px; font-size: .88rem; font-weight: 650; overflow-wrap: anywhere;
+}
+.evidence-download small { color: var(--muted); font-weight: 500; }
 .alert { margin-bottom: 1rem; padding: .65rem .85rem; border-radius: 7px; }
 .error { background: #fbe9e7; color: #7b2d24; }
 .notice { background: #deefe6; color: #164d3d; }

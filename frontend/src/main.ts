@@ -1,4 +1,4 @@
-import { CurrencyPipe, DatePipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { bootstrapApplication } from '@angular/platform-browser';
@@ -20,7 +20,10 @@ type Claim = {
   assigneeLabel: string | null;
   updatedAt: string;
 };
-type HistoryEntry = { occurredAt: string; eventType: string; actor: string; note: string | null };
+type Evidence = { id: string; fileName: string; sizeBytes: number };
+type HistoryEntry = {
+  occurredAt: string; eventType: string; actor: string; note: string | null; evidence: Evidence | null;
+};
 type Detail = Claim & { history: HistoryEntry[]; reassignmentAvailable: boolean };
 type Summary = {
   byStatus: Record<Status, number>;
@@ -44,7 +47,7 @@ class ApiError extends Error {
 
 @Component({
   selector: 'claims-app',
-  imports: [FormsModule, CurrencyPipe, DatePipe],
+  imports: [FormsModule, CurrencyPipe, DatePipe, DecimalPipe],
   templateUrl: './app.html',
 })
 class ClaimsApp {
@@ -62,6 +65,7 @@ class ClaimsApp {
   readonly chartCurrency = signal('MYR');
   readonly creating = signal(false);
   readonly action = signal<'request' | 'respond' | 'decision' | null>(null);
+  readonly evidenceError = signal('');
   readonly isOfficer = computed(() => this.user()?.role === 'OFFICER');
   readonly statusFilter = signal<Status | 'ALL'>('ALL');
   readonly search = signal('');
@@ -87,6 +91,7 @@ class ClaimsApp {
   };
   draft = this.emptyDraft();
   note = '';
+  evidenceFile: File | null = null;
   email = '';
   password = '';
   recoveryCode = '';
@@ -162,7 +167,7 @@ class ClaimsApp {
     this.summary.set(null);
     this.selected.set(null);
     this.creating.set(false);
-    this.action.set(null);
+    this.cancelAction();
     this.chart.set(null);
     this.officerView.set('overview');
     this.statusFilter.set('ALL');
@@ -191,7 +196,7 @@ class ClaimsApp {
     return this.run(async () => {
       this.selected.set(await this.api<Detail>('/claims/' + id));
       this.creating.set(false);
-      this.action.set(null);
+      this.cancelAction();
       if (this.isOfficer()) this.officerView.set('queue');
       requestAnimationFrame(() => document.getElementById('claim-detail-title')?.focus());
     });
@@ -206,7 +211,7 @@ class ClaimsApp {
 
   showOverview() {
     this.selected.set(null);
-    this.action.set(null);
+    this.cancelAction();
     this.officerView.set('overview');
   }
 
@@ -238,14 +243,14 @@ class ClaimsApp {
     this.draft = this.emptyDraft();
     this.selected.set(null);
     this.creating.set(true);
-    this.action.set(null);
+    this.cancelAction();
     this.error.set('');
     this.notice.set('');
   }
 
   showMyClaims() {
     this.creating.set(false);
-    this.action.set(null);
+    this.cancelAction();
   }
 
   file() {
@@ -260,11 +265,38 @@ class ClaimsApp {
 
   startAction(action: 'request' | 'respond' | 'decision') {
     this.note = '';
+    this.evidenceFile = null;
+    this.evidenceError.set('');
     this.amount = null;
     this.outcome = 'SETTLE';
     this.action.set(action);
     this.error.set('');
     this.notice.set('');
+  }
+
+  selectEvidence(input: HTMLInputElement) {
+    const file = input.files?.[0] ?? null;
+    this.evidenceFile = null;
+    this.evidenceError.set('');
+    if (!file) return;
+    if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) {
+      this.evidenceError.set('Choose a PDF, PNG or JPEG file.');
+    } else if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+      this.evidenceError.set('Choose a file between 1 byte and 5 MB.');
+    } else {
+      this.evidenceFile = file;
+    }
+  }
+
+  clearEvidence(input: HTMLInputElement) {
+    input.value = '';
+    this.selectEvidence(input);
+  }
+
+  cancelAction() {
+    this.evidenceFile = null;
+    this.evidenceError.set('');
+    this.action.set(null);
   }
 
   assign(claim: Claim) {
@@ -277,6 +309,13 @@ class ClaimsApp {
       case 'request':
         return this.update(staffClaim + '/request-information', { note: this.note }, 'Information requested.');
       case 'respond':
+        if (this.evidenceError()) return;
+        if (this.evidenceFile) {
+          const form = new FormData();
+          form.set('note', this.note);
+          form.set('evidence', this.evidenceFile);
+          return this.update('/claims/' + claim.id + '/respond', form, 'Your response and evidence were sent.');
+        }
         return this.update('/claims/' + claim.id + '/respond', { note: this.note }, 'Your response was sent.');
       case 'decision':
         return this.update(staffClaim + '/decision', {
@@ -292,7 +331,7 @@ class ClaimsApp {
   private update(path: string, body: object, notice: string) {
     return this.run(async () => {
       this.selected.set(await this.api<Detail>(path, body));
-      this.action.set(null);
+      this.cancelAction();
       this.notice.set(notice);
       await this.reload();
     });
@@ -327,7 +366,7 @@ class ClaimsApp {
     let payload: BodyInit | undefined;
     if (body !== undefined) {
       headers['X-CSRF-TOKEN'] = csrf ?? '';
-      if (body instanceof URLSearchParams) {
+      if (body instanceof URLSearchParams || body instanceof FormData) {
         payload = body;
       } else {
         headers['Content-Type'] = 'application/json';
@@ -351,6 +390,7 @@ class ClaimsApp {
         401: 'Sign in again to continue.',
         403: 'This account cannot perform that action.',
         404: 'The claim could not be found.',
+        413: 'Evidence must be 5 MB or smaller.',
         429: 'Too many attempts. Wait one minute and try again.',
         502: 'Could not reach the claims service.',
       };

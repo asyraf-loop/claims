@@ -130,6 +130,7 @@ server {
     }
 
     location /api/ {
+        client_max_body_size 6m;
         proxy_pass http://127.0.0.1:8080;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;
@@ -140,6 +141,8 @@ server {
 ```
 
 This configuration assumes Nginx faces clients directly. It replaces incoming client IP and protocol headers with values from its own connection. If a load balancer or CDN sits in front, configure trusted forwarding for that provider before relying on client-IP throttling. Leave `proxy_pass` without a trailing slash so the backend receives the `/api/` prefix. [Nginx proxy module documentation](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_pass)
+
+The 6 MB request limit leaves room for a 5 MB evidence file and its multipart fields. Files are stored in the H2 database, so the same database backup includes claim evidence.
 
 ```bash
 sudo ln -s /etc/nginx/sites-available/claims /etc/nginx/sites-enabled/claims

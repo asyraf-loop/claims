@@ -10,8 +10,11 @@ The application uses OWASP's authentication, session management, CSRF, and passw
 | Sessions and requests | Form login, session fixation protection, HttpOnly and SameSite cookies, cookie-only session tracking, CSRF checks on writes, server-side logout, and generic credential errors |
 | Request limits | In-process limits for login, registration, and reset requests. Limits use direct source addresses with an added account-level login budget |
 | Browser controls | Content Security Policy and framing restrictions on the local Angular server, API response security headers, and Angular escaping of submitted text |
+| Claim evidence | File extension and byte signature allowlists, size and count limits, CSRF checks, storage outside the web root, and authorization on upload and forced download |
 
 For shared deployment, enforce HTTPS, enable `CLAIMS_SECURE_COOKIES=true`, and apply the browser headers at the production frontend. Terminate TLS and enforce shared rate limits at a trusted ingress. The local process limits reset when it restarts and cannot distinguish clients that share a proxy address. Add email ownership verification and MFA through the deployment's identity provider, and validate team and market authorization for the intended users.
+
+The evidence controls check file format and access. For real claims, add a malware-scanning and quarantine step before officers can download attachments, and apply the organization's retention and storage policies. [OWASP File Upload Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)
 
 Use the integrated Spring tests for role and ownership enforcement, rejected unauthenticated requests, CSRF, session invalidation, activation expiry, recovery rotation, throttling, and concurrent claim assignment.
 

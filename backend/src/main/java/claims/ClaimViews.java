@@ -20,17 +20,20 @@ final class ClaimViews {
         }
     }
 
-    record Event(Instant occurredAt, Claim.EventType eventType, String actor, String note) {}
+    record Event(Instant occurredAt, Claim.EventType eventType, String actor, String note,
+                 ClaimEvidence.FileInfo evidence) {}
 
     record Detail(UUID id, Claim.Type type, LocalDate incidentDate, String description, Claim.Status status,
                   String currency, BigDecimal estimatedLoss, BigDecimal approvedAmount, String officer,
                   Instant updatedAt, String assigneeLabel, boolean reassignmentAvailable, List<Event> history) {
         static Detail from(Claim claim, String assigneeLabel, boolean reassignmentAvailable,
-                           Map<String, String> officerLabels, boolean staff) {
+                           Map<String, String> officerLabels, boolean staff,
+                           Map<UUID, ClaimEvidence.FileInfo> evidence) {
             var history = claim.history.stream()
                     .map(entry -> new Event(entry.occurredAt, entry.eventType,
                             entry.actor.equals(claim.claimant) ? "Claimant"
-                                    : officerLabels.getOrDefault(entry.actor, "Claims officer"), entry.note)).toList();
+                                    : officerLabels.getOrDefault(entry.actor, "Claims officer"), entry.note,
+                            entry.evidenceId == null ? null : evidence.get(entry.evidenceId))).toList();
             return new Detail(claim.id, claim.type, claim.incidentDate, claim.description, claim.status,
                     claim.currency, claim.estimatedLoss, claim.approvedAmount, staff ? claim.officer : null, claim.updatedAt,
                     assigneeLabel, reassignmentAvailable, history);

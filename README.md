@@ -1,6 +1,6 @@
 # Claims Desk
 
-Claims Desk is a local application for motor and property claims. Claimants report incidents, respond to requests for information, and track decisions. Officers manage the queue, assess claims, and track outstanding exposure.
+Claims Desk is a local application for motor and property claims. Claimants report incidents, submit evidence when responding to information requests, and track decisions. Officers manage the queue, assess claims, and track outstanding exposure.
 
 ## Run locally
 
@@ -57,8 +57,8 @@ If `backend/data/officer-activation.txt` already exists in your local workspace,
 
 1. As a claimant, report a motor incident with an estimated loss of MYR 1,250.
 2. As an officer, open **Overview** to see the status counts and outstanding exposure. Find the incident in **Claims queue**, assign it to yourself, and request a repair estimate.
-3. As the claimant, open the claim and submit the requested information.
-4. As the officer, settle the claim for MYR 1,100 or record a rejection with a reason. The estimated loss drops out of outstanding exposure.
+3. As the claimant, open the claim, select **Provide information**, and attach a synthetic repair estimate as a PDF, PNG, or JPEG up to 5 MB. You can also send a text-only response.
+4. As the officer, download the estimate from **Claim history**, then settle the claim for MYR 1,100 or record a rejection. The estimated loss drops out of outstanding exposure.
 5. As the claimant, reopen the claim to see its decision and history.
 
 **Claims queue** supports search by reference, type, or description and filtering by status. **Claim amounts** compares estimated losses by currency and incident-date range. The date endpoints are inclusive. Select a bar to open that claim. The chart includes any matching claim, while outstanding exposure sums open claims only, separately by currency.
@@ -83,7 +83,8 @@ Claims reference a stable internal account ID. The backend checks ownership for 
 | `POST /api/auth/reset-password` | Activate an officer account or reset a password with a recovery code |
 | `GET /api/me` | Read the signed-in identity, role, and current CSRF token |
 | `GET /api/claims`, `GET /api/claims/{id}` | List visible claims or open one with its history |
-| `POST /api/claims`, `POST /api/claims/{id}/respond` | Report an incident or answer a request for information |
+| `POST /api/claims`, `POST /api/claims/{id}/respond` | Report an incident or respond with JSON text or a multipart `note` and `evidence` |
+| `GET /api/claims/{id}/evidence/{evidenceId}` | Download a claim attachment as the claimant or an officer |
 | `POST /api/staff/claims/{id}/assign` | Assign a claim to the signed-in officer |
 | `POST /api/staff/claims/{id}/request-information` | Ask the claimant for more information |
 | `POST /api/staff/claims/{id}/decision` | Settle or reject a claim |

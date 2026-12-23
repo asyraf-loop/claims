@@ -316,11 +316,25 @@
                   : action() === 'respond' ? 'Your response' : 'Decision reason' }}
                 <textarea name="note" [(ngModel)]="note" rows="3" maxlength="2000" required></textarea>
               </label>
+              @if (action() === 'respond') {
+                <div class="evidence-field">
+                  <label>Attach evidence (optional)
+                    <input #evidenceInput type="file" accept=".pdf,.png,.jpg,.jpeg"
+                           aria-describedby="evidence-help" [attr.aria-invalid]="evidenceError() ? 'true' : null"
+                           [disabled]="busy()" (change)="selectEvidence(evidenceInput)">
+                  </label>
+                  <p id="evidence-help" class="muted">One PDF, PNG or JPEG file up to 5 MB.</p>
+                  @if (evidenceError()) { <p class="evidence-error" role="alert">{{ evidenceError() }}</p> }
+                  @if (evidenceFile || evidenceError()) {
+                    <button type="button" class="text-button" [disabled]="busy()" (click)="clearEvidence(evidenceInput)">Clear attachment</button>
+                  }
+                </div>
+              }
               <div class="button-row">
-                <button type="submit" [disabled]="actionForm.invalid || busy()">
+                <button type="submit" [disabled]="actionForm.invalid || busy() || !!evidenceError()">
                   {{ action() === 'decision' ? 'Save decision' : 'Send' }}
                 </button>
-                <button type="button" class="outline" (click)="action.set(null)" [disabled]="busy()">Cancel</button>
+                <button type="button" class="outline" (click)="cancelAction()" [disabled]="busy()">Cancel</button>
               </div>
             </form>
           }
@@ -332,6 +346,12 @@
                 <strong>{{ labels[event.eventType] }}</strong>
                 <span class="muted">{{ event.actor }} · {{ event.occurredAt | date:'d MMM, h:mm a' }}</span>
                 @if (event.note) { <p class="claim-text">{{ event.note }}</p> }
+                @if (event.evidence; as file) {
+                  <a class="evidence-download" [href]="'/api/claims/' + claim.id + '/evidence/' + file.id">
+                    <span>Download {{ file.fileName }}</span>
+                    <small>{{ (file.sizeBytes / 1024) | number:'1.0-1' }} KB</small>
+                  </a>
+                }
               </li>
             }
           </ol>

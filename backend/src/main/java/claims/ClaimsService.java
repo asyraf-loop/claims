@@ -6,6 +6,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -25,10 +26,12 @@ class ClaimsService {
 
     private final ClaimRepository claims;
     private final Accounts accounts;
+    private final ClaimEvidence evidence;
 
-    ClaimsService(ClaimRepository claims, Accounts accounts) {
+    ClaimsService(ClaimRepository claims, Accounts accounts, ClaimEvidence evidence) {
         this.claims = claims;
         this.accounts = accounts;
+        this.evidence = evidence;
     }
 
     static boolean isOfficer(Authentication user) {
@@ -46,6 +49,15 @@ class ClaimsService {
 
     ClaimViews.Detail detail(UUID id, Authentication user) {
         return isOfficer(user) ? staffDetail(find(id)) : claimantDetail(owned(id, user.getName()));
+    }
+
+    ClaimEvidence.Download downloadEvidence(UUID id, UUID evidenceId, Authentication user) {
+        if (isOfficer(user)) {
+            find(id);
+        } else {
+            owned(id, user.getName());
+        }
+        return evidence.download(id, evidenceId);
     }
 
     @Transactional
@@ -70,9 +82,12 @@ class ClaimsService {
     }
 
     @Transactional
-    ClaimViews.Detail respond(UUID id, String claimant, String note) {
+    ClaimViews.Detail respond(UUID id, String claimant, String note, MultipartFile attachment) {
         Claim claim = owned(id, claimant);
-        claim.respond(claimant, note.strip());
+        var entry = claim.respond(claimant, note.strip());
+        if (attachment != null) {
+            entry.evidenceId = evidence.store(id, attachment);
+        }
         return claimantDetail(claim);
     }
 
@@ -104,11 +119,11 @@ class ClaimsService {
 
     private ClaimViews.Detail staffDetail(Claim claim, Map<String, String> officers) {
         return ClaimViews.Detail.from(claim, label(claim.officer, officers), inactiveAssignment(claim, officers),
-                accounts.officers(true), true);
+                accounts.officers(true), true, evidence.metadata(claim.id));
     }
 
-    private static ClaimViews.Detail claimantDetail(Claim claim) {
-        return ClaimViews.Detail.from(claim, publicLabel(claim), false, Map.of(), false);
+    private ClaimViews.Detail claimantDetail(Claim claim) {
+        return ClaimViews.Detail.from(claim, publicLabel(claim), false, Map.of(), false, evidence.metadata(claim.id));
     }
 
     private static String publicLabel(Claim claim) {

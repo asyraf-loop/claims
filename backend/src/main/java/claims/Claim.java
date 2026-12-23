@@ -83,10 +83,10 @@ public class Claim {
         record(EventType.INFORMATION_REQUESTED, actor, note);
     }
 
-    void respond(String actor, String note) {
+    HistoryEntry respond(String actor, String note) {
         requireStatus(Status.AWAITING_INFORMATION);
         status = Status.IN_REVIEW;
-        record(EventType.INFORMATION_RECEIVED, actor, note);
+        return record(EventType.INFORMATION_RECEIVED, actor, note);
     }
 
     void decide(String actor, boolean settle, BigDecimal amount, String note) {
@@ -114,9 +114,11 @@ public class Claim {
         }
     }
 
-    private void record(EventType eventType, String actor, String note) {
+    private HistoryEntry record(EventType eventType, String actor, String note) {
         updatedAt = Instant.now();
-        history.add(new HistoryEntry(updatedAt, eventType, actor, note));
+        var entry = new HistoryEntry(updatedAt, eventType, actor, note);
+        history.add(entry);
+        return entry;
     }
 
     @Embeddable
@@ -127,6 +129,7 @@ public class Claim {
         EventType eventType;
         String actor;
         String note;
+        UUID evidenceId;
 
         protected HistoryEntry() {}
 

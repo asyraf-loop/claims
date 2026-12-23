@@ -11,7 +11,11 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +24,7 @@ import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,6 +32,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.net.URI;
@@ -54,6 +61,7 @@ class ClaimsController {
             @NotBlank @Pattern(regexp = SUPPORTED_CURRENCIES) String currency,
             @NotNull @Positive @Digits(integer = 12, fraction = 2) BigDecimal estimatedLoss) {}
     record Note(@NotBlank @Size(max = 2000) String note) {}
+    record EvidenceResponse(@NotBlank @Size(max = 2000) String note, @NotNull MultipartFile evidence) {}
     enum Outcome { SETTLE, REJECT }
     record Decision(
             @NotNull Outcome outcome,
@@ -83,9 +91,26 @@ class ClaimsController {
         return ResponseEntity.created(URI.create("/api/claims/" + claim.id())).body(claim);
     }
 
-    @PostMapping("/claims/{id}/respond")
+    @PostMapping(path = "/claims/{id}/respond", consumes = MediaType.APPLICATION_JSON_VALUE)
     ClaimViews.Detail respond(@PathVariable UUID id, @Valid @RequestBody Note request, Authentication user) {
-        return claims.respond(id, user.getName(), request.note());
+        return claims.respond(id, user.getName(), request.note(), null);
+    }
+
+    @PostMapping(path = "/claims/{id}/respond", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ClaimViews.Detail respondWithEvidence(@PathVariable UUID id, @Valid @ModelAttribute EvidenceResponse request,
+                                          Authentication user) {
+        return claims.respond(id, user.getName(), request.note(), request.evidence());
+    }
+
+    @GetMapping("/claims/{id}/evidence/{evidenceId}")
+    ResponseEntity<byte[]> downloadEvidence(@PathVariable UUID id, @PathVariable UUID evidenceId, Authentication user) {
+        var file = claims.downloadEvidence(id, evidenceId, user);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .contentLength(file.bytes().length)
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.fileName()).build().toString())
+                .body(file.bytes());
     }
 
     @PostMapping("/staff/claims/{id}/assign")
@@ -125,6 +150,11 @@ class ClaimsController {
     @ExceptionHandler(OptimisticLockingFailureException.class)
     ProblemDetail concurrentChange() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Another user updated this claim. Refresh and try again.");
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ProblemDetail oversizedEvidence() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONTENT_TOO_LARGE, "Evidence must be 5 MB or smaller.");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

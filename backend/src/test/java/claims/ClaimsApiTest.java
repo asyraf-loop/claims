@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -16,8 +17,12 @@ import org.springframework.test.web.servlet.ResultActions;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 
+import static java.nio.charset.StandardCharsets.US_ASCII;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -41,6 +46,7 @@ class ClaimsApiTest {
         fixture("officer2", "OFFICER", true);
         fixture("departing", "OFFICER", true);
         fixture("retired", "OFFICER", false);
+        fixture("evidence-owner", "CLAIMANT", true);
     }
 
     private void fixture(String name, String role, boolean enabled) {
@@ -55,6 +61,80 @@ class ClaimsApiTest {
     @Test
     void anonymousRequestsCannotReadClaims() throws Exception {
         mvc.perform(get("/api/claims")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void evidenceStaysWithTheResponseAndOnlyAuthorizedUsersCanDownloadIt() throws Exception {
+        var owner = login("evidence-owner");
+        var otherClaimant = login("claimant2");
+        var officer = login("officer");
+        String claim = waitingForInformation(owner, officer);
+        String responseRoute = "/api/claims/" + claim + "/respond";
+        byte[] pdf = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n".getBytes(US_ASCII);
+        var attachment = new MockMultipartFile("evidence", "Repair estimate.pdf", "application/pdf", pdf);
+        mvc.perform(multipart(responseRoute).file(attachment).param("note", "The estimate is attached.")
+                        .session(owner.session()))
+                .andExpect(status().isForbidden());
+        respondWithEvidence(otherClaimant, responseRoute, attachment).andExpect(status().isNotFound());
+        respondWithEvidence(officer, responseRoute, attachment).andExpect(status().isForbidden());
+        var response = respondWithEvidence(owner, responseRoute, attachment)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_REVIEW"))
+                .andExpect(jsonPath("$.history[3].eventType").value("INFORMATION_RECEIVED"))
+                .andExpect(jsonPath("$.history[3].evidence.fileName").value("Repair estimate.pdf"))
+                .andReturn();
+        String evidenceId = json.readTree(response.getResponse().getContentAsString())
+                .at("/history/3/evidence/id").asText();
+        String download = "/api/claims/" + claim + "/evidence/" + evidenceId;
+        mvc.perform(get(download)).andExpect(status().isUnauthorized());
+        mvc.perform(get(download).session(otherClaimant.session())).andExpect(status().isNotFound());
+        mvc.perform(get(download).session(officer.session()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/octet-stream"))
+                .andExpect(content().bytes(pdf))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"Repair estimate.pdf\""))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+        mvc.perform(get(download).session(owner.session())).andExpect(status().isOk());
+        String unrelatedClaim = fileClaim(owner, "MYR", "100");
+        mvc.perform(get("/api/claims/" + unrelatedClaim + "/evidence/" + evidenceId).session(officer.session()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/claims/" + claim).session(officer.session()))
+                .andExpect(jsonPath("$.history[3].evidence.id").value(evidenceId));
+        respondWithEvidence(owner, responseRoute, attachment).andExpect(status().isConflict());
+    }
+
+    @Test
+    void rejectedEvidenceDoesNotAdvanceTheClaimOrAddAHistoryEntry() throws Exception {
+        var owner = login("evidence-owner");
+        var officer = login("officer");
+        String claim = waitingForInformation(owner, officer);
+        String route = "/api/claims/" + claim + "/respond";
+        var invalidPdf = new MockMultipartFile("evidence", "estimate.pdf", "application/pdf",
+                "ordinary text".getBytes(US_ASCII));
+        respondWithEvidence(owner, route, invalidPdf).andExpect(status().isUnsupportedMediaType());
+        var largeFile = new MockMultipartFile("evidence", "estimate.pdf", "application/pdf",
+                new byte[5 * 1024 * 1024 + 1]);
+        respondWithEvidence(owner, route, largeFile).andExpect(status().isContentTooLarge());
+        mvc.perform(get("/api/claims/" + claim).session(owner.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("AWAITING_INFORMATION"))
+                .andExpect(jsonPath("$.history.length()").value(3));
+        command(owner, route, "{\"note\":\"A text-only response is still accepted.\"}").andExpect(status().isOk());
+    }
+
+    private String waitingForInformation(Login owner, Login officer) throws Exception {
+        String claim = fileClaim(owner, "MYR", "1250");
+        String staffClaim = "/api/staff/claims/" + claim;
+        command(officer, staffClaim + "/assign", "{}").andExpect(status().isOk());
+        command(officer, staffClaim + "/request-information", "{\"note\":\"Please attach a repair estimate.\"}")
+                .andExpect(status().isOk());
+        return claim;
+    }
+
+    private ResultActions respondWithEvidence(Login actor, String route, MockMultipartFile attachment) throws Exception {
+        return mvc.perform(multipart(route).file(attachment).param("note", "The estimate is attached.")
+                .session(actor.session()).header("X-CSRF-TOKEN", actor.csrf()));
     }
 
     @Test

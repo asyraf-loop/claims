@@ -51,3 +51,9 @@
 - **Prompt.** Remove the existing-username option and make email the only sign-in and recovery identifier.
 - **AI choice.** Remove the fallback and account-linking endpoint. Keep the stable account ID behind the email so claim ownership is unchanged. Accounts without an email become inactive.
 - **Verification.** All 13 backend tests passed. Chromium verified email-only registration, sign-in, and password recovery, then completed the original claims workflow. The live Windows-local migration preserved the existing claim.
+
+## Claim evidence
+
+- **Prompt.** Add evidence uploads to the existing information-request workflow.
+- **AI choice.** Attach one PDF, PNG, or JPEG to a claimant's response. Keep text-only responses available. Save the file and history change together in the database, and use the existing claim access rules for downloads.
+- **Verification.** Fifteen API tests passed. Chromium rejected a disallowed file, uploaded a synthetic estimate, downloaded the same bytes as an officer, and completed settlement. Windows reached the updated app and the previous claim remained in the local database.
