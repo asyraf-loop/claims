@@ -13,3 +13,12 @@
 - **Prompt.** Recommend the first release and reconsider whether Kafka earns its place in the sprint.
 - **Accepted.** The candidate approved one REST-backed claims workflow, followed by a shared Angular app. The first release covers filing, assignment, requesting and supplying information, and settlement or rejection.
 - **Challenged and overridden.** The candidate questioned the Kafka proposal. REST persists each step and lets the claimant retrieve the decision. We dropped Kafka and put the time into workflow and access tests. A notification or reporting consumer would be a reason to revisit the decision.
+
+## Implementation and checks
+
+- **Prompt.** Proceed with the agreed workflow and JD alignment.
+- **AI choice.** Use Java 21, Spring Boot, Spring MVC, JPA, Flyway, and a file-backed H2 database. H2 keeps the local setup independent of Docker. The database is a deliberate demo choice and has no SQL Server or Oracle migration coverage.
+- **AI choice.** Use four local demo identities. The API checks both role and claim ownership, and the assigned officer is the only one who can record review actions. Claim state and history commit in the same transaction.
+- **Check that changed the code.** The summary test found that the projection proxy could not read the status enum. Making the status type accessible fixed it. The concurrency test checks that two officers receive one success and one conflict, and that history shows one assignment.
+- **Verification.** Six Spring integration tests passed and Angular produced a production bundle. Chromium completed the claimant/officer settlement flow, confirmed the claim dropped out of exposure, and checked the claimant detail at a 390-pixel viewport. The rejection path passed at the API boundary.
+- **Scope still open for production.** Replace demo identities with the company's identity provider, plan data access by market, and validate schema and queries against the target database. The assessment demo uses an approved amount as a decision record and performs no payment.
