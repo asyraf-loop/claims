@@ -1,0 +1,8 @@
+.agents/
+.audit/
+doc/foundation/
+backend/target/
+backend/data/
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
