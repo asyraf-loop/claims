@@ -6,7 +6,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,12 +29,9 @@ class AccountController {
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(min = 15, max = 72) String password) {}
     record PasswordReset(
-            @NotBlank @Size(max = 254) String identifier,
+            @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{43}") String recoveryCode,
             @NotBlank @Size(min = 15, max = 72) String password) {}
-    record AddEmail(
-            @NotBlank @Email @Size(max = 254) String email,
-            @NotBlank @Size(max = 72) String password) {}
 
     @GetMapping("/csrf")
     Csrf csrf(CsrfToken token) {
@@ -50,12 +46,6 @@ class AccountController {
 
     @PostMapping("/reset-password")
     Recovery reset(@Valid @RequestBody PasswordReset input) {
-        return new Recovery(accounts.reset(input.identifier(), input.recoveryCode(), input.password()));
-    }
-
-    @PostMapping("/email")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void addEmail(@Valid @RequestBody AddEmail input, Authentication user) {
-        accounts.addEmail(user.getName(), input.email(), input.password());
+        return new Recovery(accounts.reset(input.email(), input.recoveryCode(), input.password()));
     }
 }

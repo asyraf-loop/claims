@@ -35,18 +35,18 @@ class Accounts implements UserDetailsService {
     }
 
     @Override
-    public AccountUser loadUserByUsername(String name) {
+    public AccountUser loadUserByUsername(String email) {
         return jdbc.sql("""
-                select username, password_hash, role, credential_version, enabled from claim_accounts
-                where email = :login or (email is null and username = :login)
-                """).param("login", normalize(name))
-                .query((row, index) -> new AccountUser(row.getString("username"), row.getString("password_hash"),
+                select account_id, password_hash, role, credential_version, enabled from claim_accounts
+                where email = :email
+                """).param("email", normalize(email))
+                .query((row, index) -> new AccountUser(row.getString("account_id"), row.getString("password_hash"),
                         row.getString("role"), row.getLong("credential_version"), row.getBoolean("enabled")))
                 .optional().orElseThrow(() -> new UsernameNotFoundException("Unknown account"));
     }
 
     boolean isCurrent(AccountUser principal) {
-        return jdbc.sql("select credential_version from claim_accounts where username = :name and enabled = true")
+        return jdbc.sql("select credential_version from claim_accounts where account_id = :name and enabled = true")
                 .param("name", principal.getUsername()).query(Long.class).optional()
                 .filter(version -> version == principal.credentialVersion).isPresent();
     }
@@ -64,7 +64,7 @@ class Accounts implements UserDetailsService {
         try {
             jdbc.sql("""
                     insert into claim_accounts
-                        (username, email, password_hash, role, recovery_hash, activation_expires_at)
+                        (account_id, email, password_hash, role, recovery_hash, activation_expires_at)
                     values (:name, :email, :hash, :role, :recovery, :expiry)
                     """).param("name", UUID.randomUUID().toString()).param("email", normalize(email))
                     .param("hash", passwordHash).param("role", role).param("recovery", digest(code))
@@ -76,56 +76,36 @@ class Accounts implements UserDetailsService {
     }
 
     String emailFor(String accountId) {
-        return jdbc.sql("select email from claim_accounts where username = :accountId")
-                .param("accountId", accountId).query(String.class).optional().orElse(null);
+        return jdbc.sql("select email from claim_accounts where account_id = :accountId")
+                .param("accountId", accountId).query(String.class).single();
     }
 
     Map<String, String> officers(boolean includeInactive) {
         return jdbc.sql("""
-                select username, coalesce(email, username) as label
+                select account_id, coalesce(email, account_id) as label
                 from claim_accounts where role = 'OFFICER' and (enabled = true or :includeInactive = true)
                 """).param("includeInactive", includeInactive)
-                .query((row, index) -> Map.entry(row.getString("username"), row.getString("label")))
+                .query((row, index) -> Map.entry(row.getString("account_id"), row.getString("label")))
                 .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
-    void addEmail(String accountId, String email, String password) {
-        String storedPassword = jdbc.sql("select password_hash from claim_accounts where username = :accountId")
-                .param("accountId", accountId).query(String.class).single();
-        if (!passwords.matches(checkPassword(password), storedPassword)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The current password is incorrect.");
-        }
-        try {
-            int changed = jdbc.sql("""
-                    update claim_accounts set email = :email
-                    where username = :accountId and email is null and password_hash = :password
-                    """).param("email", normalize(email)).param("accountId", accountId)
-                    .param("password", storedPassword).update();
-            if (changed != 1) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "The account changed. Refresh and try again.");
-            }
-        } catch (DuplicateKeyException duplicate) {
-            throw emailInUse();
-        }
-    }
-
-    String reset(String identifier, String oldCode, String newPassword) {
+    String reset(String email, String oldCode, String newPassword) {
         String replacement = recoveryCode();
         int changed = jdbc.sql("""
                 update claim_accounts
                 set password_hash = :password, recovery_hash = :replacement, activation_expires_at = null,
                     credential_version = credential_version + 1
-                where (email = :login or (email is null and username = :login))
+                where email = :email
                   and recovery_hash = :previous and enabled = true
                   and (activation_expires_at is null or activation_expires_at > CURRENT_TIMESTAMP)
                 """)
                 .param("password", passwords.encode(checkPassword(newPassword)))
                 .param("replacement", digest(replacement))
-                .param("login", normalize(identifier))
+                .param("email", normalize(email))
                 .param("previous", digest(oldCode))
                 .update();
         if (changed == 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The sign-in address or recovery code is invalid.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The email address or recovery code is invalid.");
         }
         return replacement;
     }

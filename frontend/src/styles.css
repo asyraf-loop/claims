@@ -148,8 +148,6 @@ textarea { resize: vertical; }
 .alert { margin-bottom: 1rem; padding: .65rem .85rem; border-radius: 7px; }
 .error { background: #fbe9e7; color: #7b2d24; }
 .notice { background: #deefe6; color: #164d3d; }
-.email-upgrade { margin-bottom: 1rem; }
-.email-upgrade p { margin: .45rem 0 .8rem; }
 .chart h2 { margin-bottom: .9rem; }
 .chart-filters { grid-template-columns: 1fr 1fr minmax(85px,.65fr) auto; align-items: end; margin-bottom: .9rem; }
 .chart-facts, .chart-pages { margin: .85rem 0; }

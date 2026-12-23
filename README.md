@@ -38,7 +38,7 @@ java -jar target/claims-0.1.0.jar \
 
 The command runs without HTTP and creates the private file with owner-only permissions. Restart the backend after provisioning. Public registration creates claimant accounts. The administrator supplies first-time officer access privately.
 
-Pre-existing claimant accounts with a personal username can use **Use existing username**, sign in, and add an email address with their current password. Existing claims stay linked. The former shared sign-ins have been retired, and their claim records remain available to officers. An officer can take over an open claim when its previous assignee is inactive.
+Claim ownership stays linked to an internal account ID. Accounts without an email are disabled, and their existing claims remain available to officers. An officer can take over an open claim when its previous assignee is inactive.
 
 ## Walk through a claim
 
@@ -58,7 +58,6 @@ Spring MVC handles the JSON API. Spring Security authenticates browser sessions 
 | --- | --- |
 | `GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout` | Start a CSRF-protected session, sign in, and sign out |
 | `POST /api/auth/register`, `POST /api/auth/reset-password` | Register a claimant or reset a password with a recovery code |
-| `POST /api/auth/email` | Add an email to an existing account using its current password |
 | `GET /api/me` | Get the signed-in identity, role, and CSRF token |
 | `GET /api/claims`, `GET /api/claims/{id}` | List visible claims and open a claim with its history |
 | `POST /api/claims`, `POST /api/claims/{id}/respond` | File a claim and respond to an information request |
@@ -66,7 +65,7 @@ Spring MVC handles the JSON API. Spring Security authenticates browser sessions 
 | `GET /api/staff/summary` | Read status counts, open workload by officer, and exposure by currency |
 | `GET /api/staff/claim-amounts?currency=MYR&from=2025-01-01&through=2025-03-31` | Read filtered claim estimates and their range |
 
-For session login, fetch `GET /api/auth/csrf` and submit the URL-encoded email in Spring Security's `username` parameter, along with the password, session cookie, and token as `X-CSRF-TOKEN`. Login rotates the session and CSRF token. Use the refreshed token from `GET /api/me` on authenticated writes. Staff action paths are `assign`, `request-information`, and `decision`.
+For session login, fetch `GET /api/auth/csrf` and submit the URL-encoded `email` and `password`, with the session cookie and token as `X-CSRF-TOKEN`. Login rotates the session and CSRF token. Use the refreshed token from `GET /api/me` on authenticated writes. Staff action paths are `assign`, `request-information`, and `decision`.
 
 The claims workflow fits in one transaction boundary. REST returns the result of each action, and users can return later to see the persisted state. If notifications become an independent workload, a transactional outbox would let a worker publish decision events to Kafka without coupling the API response to broker delivery.
 

@@ -45,3 +45,9 @@
 - **Review changes.** Preserve historical attribution for staff while omitting staff identifiers from claimant responses. Focus the opened claim on narrow screens and test the takeover of an open claim after its officer is disabled.
 - **Security checks.** Keep session and CSRF protection, cap authentication attempts, strengthen local browser headers, and raise the new-password minimum. Advisory scans found issues in the old dependency sets. Angular 22 and Spring Boot 4 removed the findings in the rerun. The H2 version stayed fixed to preserve file compatibility.
 - **Verification.** Thirteen API tests passed. Chromium verified officer activation, the signed-in role and menu, overview counts, queue search, chart drill-down, the original claims flow, cookie flags, security headers, plain-text rendering, and mobile layout. Windows reached the updated app, and the previous claim remained in the local database.
+
+## Email-only access
+
+- **Prompt.** Remove the existing-username option and make email the only sign-in and recovery identifier.
+- **AI choice.** Remove the fallback and account-linking endpoint. Keep the stable account ID behind the email so claim ownership is unchanged. Accounts without an email become inactive.
+- **Verification.** All 13 backend tests passed. Chromium verified email-only registration, sign-in, and password recovery, then completed the original claims workflow. The live Windows-local migration preserved the existing claim.

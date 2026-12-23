@@ -46,7 +46,7 @@ class ClaimsController {
         this.accounts = accounts;
     }
 
-    record CurrentUser(String username, String email, String role, String csrfToken) {}
+    record CurrentUser(String accountId, String email, String role, String csrfToken) {}
     record NewClaim(
             @NotNull Claim.Type type,
             @NotNull @PastOrPresent LocalDate incidentDate,

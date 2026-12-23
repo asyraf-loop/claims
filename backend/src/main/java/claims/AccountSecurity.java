@@ -33,6 +33,7 @@ class AccountSecurity {
                         .anyRequest().denyAll())
                 .requestCache(cache -> cache.disable())
                 .formLogin(login -> login.loginProcessingUrl("/api/auth/login")
+                        .usernameParameter("email")
                         .successHandler((request, response, user) -> response.setStatus(204))
                         .failureHandler((request, response, failure) -> response.setStatus(401)))
                 .exceptionHandling(errors -> errors

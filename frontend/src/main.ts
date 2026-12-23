@@ -6,7 +6,7 @@ import { bootstrapApplication } from '@angular/platform-browser';
 type Status = 'SUBMITTED' | 'IN_REVIEW' | 'AWAITING_INFORMATION' | 'SETTLED' | 'REJECTED';
 type ClaimType = 'MOTOR' | 'PROPERTY';
 type Outcome = 'SETTLE' | 'REJECT';
-type User = { username: string; email: string | null; role: 'CLAIMANT' | 'OFFICER'; csrfToken: string };
+type User = { accountId: string; email: string; role: 'CLAIMANT' | 'OFFICER'; csrfToken: string };
 type Claim = {
   id: string;
   type: ClaimType;
@@ -56,7 +56,6 @@ class ClaimsApp {
   readonly error = signal('');
   readonly notice = signal('');
   readonly authMode = signal<AuthMode>('login');
-  readonly legacyAccess = signal(false);
   readonly issuedRecovery = signal('');
   readonly officerView = signal<'overview' | 'queue' | 'dashboard'>('overview');
   readonly chart = signal<Chart | null>(null);
@@ -88,11 +87,9 @@ class ClaimsApp {
   };
   draft = this.emptyDraft();
   note = '';
-  identifier = '';
+  email = '';
   password = '';
   recoveryCode = '';
-  newEmail = '';
-  currentPassword = '';
   chartFilter: ChartFilter = this.emptyFilter();
   outcome: Outcome = 'SETTLE';
   amount: number | null = null;
@@ -112,7 +109,6 @@ class ClaimsApp {
 
   setAuthMode(mode: AuthMode) {
     this.authMode.set(mode);
-    this.legacyAccess.set(false);
     this.issuedRecovery.set('');
     this.password = '';
     this.recoveryCode = '';
@@ -120,20 +116,14 @@ class ClaimsApp {
     this.notice.set('');
   }
 
-  toggleLegacyAccess() {
-    this.legacyAccess.update(current => !current);
-    this.identifier = '';
-    this.error.set('');
-  }
-
-  signIn(identifier: string, password: string) {
+  signIn(email: string, password: string) {
     return this.run(async () => {
       const { csrfToken } = await this.api<{ csrfToken: string }>('/auth/csrf');
       try {
-        await this.api<void>('/auth/login', new URLSearchParams({ username: identifier.trim(), password }), csrfToken);
+        await this.api<void>('/auth/login', new URLSearchParams({ email: email.trim(), password }), csrfToken);
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
-          throw new Error(this.legacyAccess() ? 'Check your username and password.' : 'Check your email and password.');
+          throw new Error('Check your email and password.');
         }
         throw error;
       }
@@ -147,26 +137,15 @@ class ClaimsApp {
     return this.run(async () => {
       const { csrfToken } = await this.api<{ csrfToken: string }>('/auth/csrf');
       const resetting = this.authMode() === 'reset';
-      const identifier = this.identifier.trim();
+      const email = this.email.trim();
       const body = resetting
-        ? { identifier, password: this.password, recoveryCode: this.recoveryCode.trim() }
-        : { email: identifier, password: this.password };
+        ? { email, password: this.password, recoveryCode: this.recoveryCode.trim() }
+        : { email, password: this.password };
       const path = resetting ? '/auth/reset-password' : '/auth/register';
       const result = await this.api<{ recoveryCode: string }>(path, body, csrfToken);
       this.password = '';
       this.recoveryCode = '';
       this.issuedRecovery.set(result.recoveryCode);
-    });
-  }
-
-  addEmail() {
-    return this.run(async () => {
-      const email = this.newEmail.trim();
-      await this.api<void>('/auth/email', { email, password: this.currentPassword });
-      this.currentPassword = '';
-      this.newEmail = '';
-      this.user.set(await this.api<User>('/me'));
-      this.notice.set('Email saved. Use it next time you sign in.');
     });
   }
 
@@ -191,9 +170,7 @@ class ClaimsApp {
     this.chartFilter = this.emptyFilter();
     this.appliedFilter = this.emptyFilter();
     this.chartCurrency.set('MYR');
-    this.identifier = '';
-    this.newEmail = '';
-    this.currentPassword = '';
+    this.email = '';
     this.setAuthMode('login');
   }
 

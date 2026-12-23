@@ -22,11 +22,10 @@
           <p class="muted">Use your activation or recovery code to set a new password.</p>
         }
         <form #accountForm="ngForm"
-              (ngSubmit)="authMode() === 'login' ? signIn(identifier, password) : submitAccount()">
-          <label>{{ legacyAccess() ? 'Existing username' : 'Email address' }}
-            <input name="identifier" [(ngModel)]="identifier" required
-                   [type]="legacyAccess() ? 'text' : 'email'" [email]="!legacyAccess()"
-                   [maxlength]="legacyAccess() ? 64 : 254" autocomplete="username" spellcheck="false">
+              (ngSubmit)="authMode() === 'login' ? signIn(email, password) : submitAccount()">
+          <label>Email address
+            <input name="email" type="email" [(ngModel)]="email" email required maxlength="254"
+                   autocomplete="username" spellcheck="false">
           </label>
           @if (authMode() === 'reset') {
             <label>Recovery code
@@ -46,11 +45,6 @@
             {{ authMode() === 'login' ? 'Sign in' : authMode() === 'register' ? 'Create account' : 'Set password' }}
           </button>
         </form>
-        @if (authMode() !== 'register') {
-          <button type="button" class="text-button" (click)="toggleLegacyAccess()" [disabled]="busy()">
-            {{ legacyAccess() ? 'Use email address' : 'Use existing username' }}
-          </button>
-        }
         @if (authMode() === 'login') {
           <div class="auth-actions">
             <button type="button" class="text-button" (click)="setAuthMode('register')" [disabled]="busy()">Create an account</button>
@@ -89,7 +83,7 @@
       <header class="account-bar">
         <span class="account-email">
           <span class="muted">Signed in as</span>
-          <strong>{{ account.email ?? account.username }}</strong>
+          <strong>{{ account.email }}</strong>
         </span>
         <span class="role-tag">{{ isOfficer() ? 'Claims officer' : 'Claimant' }}</span>
         <button type="button" class="outline" (click)="signOut()" [disabled]="busy()">Sign out</button>
@@ -105,28 +99,6 @@
             <button type="button" class="outline" (click)="refresh()" [disabled]="busy()">Refresh</button>
           }
         </div>
-    @if (!user()?.email) {
-      <section class="panel email-upgrade">
-        <h2>Add your email address</h2>
-        <p class="muted">Use this address the next time you sign in or reset your password.</p>
-        <form #emailForm="ngForm" (ngSubmit)="addEmail()">
-          <div class="fields">
-            <label>Email address
-              <input name="newEmail" type="email" [(ngModel)]="newEmail" email required maxlength="254"
-                     autocomplete="email">
-            </label>
-            <label>Current password
-              <input name="currentPassword" type="password" [(ngModel)]="currentPassword" required maxlength="72"
-                     autocomplete="current-password">
-            </label>
-          </div>
-          <div class="button-row">
-            <button type="submit" [disabled]="emailForm.invalid || busy()">Save email</button>
-          </div>
-        </form>
-      </section>
-    }
-
     @if (isOfficer() && officerView() === 'overview') {
       @if (summary(); as totals) {
         <section class="metric-grid" aria-label="Claims summary">
@@ -315,7 +287,7 @@
               @if (isOfficer() && (claim.status === 'SUBMITTED' || claim.reassignmentAvailable)) {
                 <button type="button" (click)="assign(claim)" [disabled]="busy()">{{ claim.reassignmentAvailable ? 'Take over claim' : 'Assign to me' }}</button>
               }
-              @if (isOfficer() && claim.status === 'IN_REVIEW' && claim.officer === user()?.username) {
+              @if (isOfficer() && claim.status === 'IN_REVIEW' && claim.officer === user()?.accountId) {
                 <button type="button" class="outline" (click)="startAction('request')" [disabled]="busy()">Request information</button>
                 <button type="button" (click)="startAction('decision')" [disabled]="busy()">Record decision</button>
               }

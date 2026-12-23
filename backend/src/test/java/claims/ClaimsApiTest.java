@@ -45,7 +45,7 @@ class ClaimsApiTest {
 
     private void fixture(String name, String role, boolean enabled) {
         jdbc.sql("""
-                insert into claim_accounts (username, email, password_hash, role, enabled)
+                insert into claim_accounts (account_id, email, password_hash, role, enabled)
                 values (:id, :email, :password, :role, :enabled)
                 """).param("id", name).param("email", name + FIXTURE_DOMAIN)
                 .param("password", passwords.encode(FIXTURE_PASSWORD)).param("role", role)
@@ -65,7 +65,7 @@ class ClaimsApiTest {
         passwordLogin(guest, email, FIXTURE_PASSWORD).andExpect(status().isUnauthorized());
         passwordLogin(guest, "retired" + FIXTURE_DOMAIN, FIXTURE_PASSWORD).andExpect(status().isUnauthorized());
         command(guest, "/api/auth/reset-password", json.writeValueAsString(java.util.Map.of(
-                "identifier", email, "password", FIXTURE_PASSWORD, "recoveryCode", activation)))
+                "email", email, "password", FIXTURE_PASSWORD, "recoveryCode", activation)))
                 .andExpect(status().isOk());
         var signedIn = passwordLogin(guest, email, FIXTURE_PASSWORD).andExpect(status().isNoContent()).andReturn();
         var session = (MockHttpSession) signedIn.getRequest().getSession(false);
@@ -83,7 +83,7 @@ class ClaimsApiTest {
         jdbc.sql("update claim_accounts set activation_expires_at = CURRENT_TIMESTAMP - interval '1' day where email = :email")
                 .param("email", email).update();
         command(anonymousSession(), "/api/auth/reset-password", json.writeValueAsString(java.util.Map.of(
-                "identifier", email, "password", FIXTURE_PASSWORD, "recoveryCode", code)))
+                "email", email, "password", FIXTURE_PASSWORD, "recoveryCode", code)))
                 .andExpect(status().isBadRequest());
     }
 
@@ -97,7 +97,7 @@ class ClaimsApiTest {
         command(departing, path + "/assign", "{}").andExpect(status().isOk());
         command(departing, path + "/request-information", "{\"note\":\"Please send the estimate.\"}")
                 .andExpect(status().isOk());
-        jdbc.sql("update claim_accounts set enabled = false where username = 'departing'").update();
+        jdbc.sql("update claim_accounts set enabled = false where account_id = 'departing'").update();
         mvc.perform(get("/api/me").session(departing.session())).andExpect(status().isUnauthorized());
 
         command(replacement, path + "/assign", "{}").andExpect(status().isOk())
@@ -124,7 +124,7 @@ class ClaimsApiTest {
 
     private ResultActions repeatedLogin(Login guest) throws Exception {
         return mvc.perform(post("/api/auth/login").session(guest.session()).header("X-CSRF-TOKEN", guest.csrf())
-                .contentType("application/x-www-form-urlencoded").param("username", "invalid@fixture.example")
+                .contentType("application/x-www-form-urlencoded").param("email", "invalid@fixture.example")
                 .param("password", "incorrect").with(request -> {
                     request.setRemoteAddr("192.0.2.15");
                     return request;
@@ -251,7 +251,10 @@ class ClaimsApiTest {
 
         var recoverySession = anonymousSession();
         String reset = json.writeValueAsString(java.util.Map.of(
-                "identifier", account, "password", nextPassword, "recoveryCode", code));
+                "email", account, "password", nextPassword, "recoveryCode", code));
+        command(recoverySession, "/api/auth/reset-password", json.writeValueAsString(java.util.Map.of(
+                "identifier", account, "password", nextPassword, "recoveryCode", code)))
+                .andExpect(status().isBadRequest());
         command(recoverySession, "/api/auth/reset-password", reset)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.recoveryCode").value(org.hamcrest.Matchers.not(code)));
@@ -270,32 +273,23 @@ class ClaimsApiTest {
     }
 
     @Test
-    void linkingAnEmailPreservesTheLegacyAccountAndItsClaims() throws Exception {
-        String legacyId = "legacy.claimant";
-        String password = "legacy password 217";
-        String email = "legacy.claimant@example.test";
-        jdbc.sql("insert into claim_accounts (username, password_hash, role) values (:id, :password, 'CLAIMANT')")
-                .param("id", legacyId).param("password", passwords.encode(password)).update();
+    void signInRequiresTheEmailFieldAndClaimsStillUseTheStableAccountId() throws Exception {
+        var guest = anonymousSession();
+        mvc.perform(post("/api/auth/login").session(guest.session()).header("X-CSRF-TOKEN", guest.csrf())
+                        .contentType("application/x-www-form-urlencoded")
+                        .param("username", "claimant" + FIXTURE_DOMAIN).param("password", FIXTURE_PASSWORD))
+                .andExpect(status().isUnauthorized());
+        passwordLogin(guest, "claimant", FIXTURE_PASSWORD).andExpect(status().isUnauthorized());
 
-        var login = passwordLogin(anonymousSession(), legacyId, password)
-                .andExpect(status().isNoContent()).andReturn();
-        var session = (MockHttpSession) login.getRequest().getSession(false);
-        var identity = mvc.perform(get("/api/me").session(session))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.username").value(legacyId))
-                .andExpect(jsonPath("$.email").isEmpty()).andReturn();
-        String csrf = json.readTree(identity.getResponse().getContentAsString()).get("csrfToken").asText();
-        var credentials = new Login(session, csrf);
-        String id = fileClaim(credentials, "HKD", "100");
-        command(credentials, "/api/auth/email", json.writeValueAsString(java.util.Map.of(
-                "email", email, "password", "invalid password"))).andExpect(status().isBadRequest());
-        command(credentials, "/api/auth/email", json.writeValueAsString(java.util.Map.of(
-                "email", email, "password", password))).andExpect(status().isNoContent());
-
-        passwordLogin(anonymousSession(), legacyId, password).andExpect(status().isUnauthorized());
-        var emailLogin = passwordLogin(anonymousSession(), email, password)
-                .andExpect(status().isNoContent()).andReturn();
-        mvc.perform(get("/api/claims/" + id).session((MockHttpSession) emailLogin.getRequest().getSession(false)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id));
+        var existingClaimant = login("claimant");
+        String existingClaim = fileClaim(existingClaimant, "HKD", "100");
+        var signedIn = login("claimant");
+        mvc.perform(get("/api/me").session(signedIn.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountId").value("claimant"))
+                .andExpect(jsonPath("$.email").value("claimant" + FIXTURE_DOMAIN))
+                .andExpect(jsonPath("$.username").doesNotExist());
+        mvc.perform(get("/api/claims/" + existingClaim).session(signedIn.session()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(existingClaim));
     }
 
     @Test
@@ -364,9 +358,9 @@ class ClaimsApiTest {
         return new Login((MockHttpSession) response.getRequest().getSession(false), csrf);
     }
 
-    private ResultActions passwordLogin(Login credentials, String username, String password) throws Exception {
+    private ResultActions passwordLogin(Login credentials, String email, String password) throws Exception {
         return mvc.perform(post("/api/auth/login").session(credentials.session()).header("X-CSRF-TOKEN", credentials.csrf())
-                .contentType("application/x-www-form-urlencoded").param("username", username).param("password", password));
+                .contentType("application/x-www-form-urlencoded").param("email", email).param("password", password));
     }
 
     private record Login(MockHttpSession session, String csrf) {}
