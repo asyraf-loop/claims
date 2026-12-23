@@ -30,3 +30,9 @@
 - **AI choice.** Keep the officer role on seeded staff accounts. Persist claimant accounts and use the existing Spring Security stack for sessions. A claimant saves a recovery code at registration and gets a replacement when resetting a password. The demo needs no email service.
 - **AI choice.** Chart individual estimated losses by incident date and currency. Use a bar per claim so that a selection can open one detail directly. Keep the existing workload and outstanding-exposure summary.
 - **Verification.** Eight backend integration tests and the Angular build passed. Chromium repeated the settlement workflow and verified new-account sign-in, recovery, date-range filtering, and chart drill-down. The Windows-local demo restarted on port 4200 and kept the existing claim.
+
+## Email sign-in
+
+- **Prompt.** The candidate preferred email over username for accounts.
+- **AI choice.** Use a unique email address for registration, sign-in, and recovery. Keep the internal claim owner stable. Existing claimant accounts can attach an email after signing in and confirming their current password. Password recovery still uses the saved code.
+- **Verification.** Nine backend tests passed, including keeping claim access after linking an email to a legacy account. Angular built successfully. Chromium verified registration, sign-in, recovery, and the existing claim flow. The database migration preserved the existing claim in the Windows-local demo.

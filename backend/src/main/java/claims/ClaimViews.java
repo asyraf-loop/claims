@@ -26,7 +26,8 @@ final class ClaimViews {
                   Instant updatedAt, List<Event> history) {
         static Detail from(Claim claim) {
             var history = claim.history.stream()
-                    .map(entry -> new Event(entry.occurredAt, entry.eventType, entry.actor, entry.note)).toList();
+                    .map(entry -> new Event(entry.occurredAt, entry.eventType,
+                            entry.actor.equals(claim.claimant) ? "Claimant" : entry.actor, entry.note)).toList();
             return new Detail(claim.id, claim.type, claim.incidentDate, claim.description, claim.status,
                     claim.currency, claim.estimatedLoss, claim.approvedAmount, claim.officer, claim.updatedAt, history);
         }

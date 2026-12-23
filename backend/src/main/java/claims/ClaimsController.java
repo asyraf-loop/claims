@@ -39,12 +39,14 @@ import java.util.UUID;
 class ClaimsController {
     private static final String SUPPORTED_CURRENCIES = "MYR|SGD|HKD|AUD|THB|IDR";
     private final ClaimsService claims;
+    private final Accounts accounts;
 
-    ClaimsController(ClaimsService claims) {
+    ClaimsController(ClaimsService claims, Accounts accounts) {
         this.claims = claims;
+        this.accounts = accounts;
     }
 
-    record CurrentUser(String username, String role, String csrfToken) {}
+    record CurrentUser(String username, String email, String role, String csrfToken) {}
     record NewClaim(
             @NotNull Claim.Type type,
             @NotNull @PastOrPresent LocalDate incidentDate,
@@ -60,7 +62,8 @@ class ClaimsController {
 
     @GetMapping("/me")
     CurrentUser currentUser(Authentication user, CsrfToken csrf) {
-        return new CurrentUser(user.getName(), ClaimsService.isOfficer(user) ? "OFFICER" : "CLAIMANT", csrf.getToken());
+        return new CurrentUser(user.getName(), accounts.emailFor(user.getName()),
+                ClaimsService.isOfficer(user) ? "OFFICER" : "CLAIMANT", csrf.getToken());
     }
 
     @GetMapping("/claims")

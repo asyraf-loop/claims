@@ -3,7 +3,7 @@
     <span class="brand"><span class="brand-icon" aria-hidden="true"></span>Claims desk</span>
     @if (user(); as account) {
       <div class="header-actions">
-        <span>{{ isOfficer() ? 'Claims officer' : 'Claimant' }} · {{ account.username }}</span>
+        <span>{{ isOfficer() ? 'Claims officer' : 'Claimant' }} · {{ account.email ?? account.username }}</span>
         <button type="button" class="outline" (click)="signOut()" [disabled]="busy()">Sign out</button>
       </div>
     }
@@ -29,10 +29,11 @@
           <p class="muted">Enter the recovery code you saved when you created your account or last changed your password.</p>
         }
         <form #accountForm="ngForm"
-              (ngSubmit)="authMode() === 'login' ? signIn(username, password) : submitAccount()">
-          <label>Username
-            <input name="username" [(ngModel)]="username" required [minlength]="3" maxlength="64"
-                   pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{2,63}" autocomplete="username" spellcheck="false">
+              (ngSubmit)="authMode() === 'login' ? signIn(identifier, password) : submitAccount()">
+          <label>{{ legacyAccess() ? 'Existing username' : 'Email address' }}
+            <input name="identifier" [(ngModel)]="identifier" required
+                   [type]="legacyAccess() ? 'text' : 'email'" [email]="!legacyAccess()"
+                   [maxlength]="legacyAccess() ? 64 : 254" autocomplete="username" spellcheck="false">
           </label>
           @if (authMode() === 'reset') {
             <label>Recovery code
@@ -46,12 +47,17 @@
                    [attr.autocomplete]="authMode() === 'login' ? 'current-password' : 'new-password'">
           </label>
           @if (authMode() === 'register') {
-            <p class="field-hint">Use 3–64 characters for your username and at least 12 characters for your password.</p>
+            <p class="field-hint">Use at least 12 characters for your password.</p>
           }
           <button type="submit" [disabled]="accountForm.invalid || busy()">
             {{ authMode() === 'login' ? 'Sign in' : authMode() === 'register' ? 'Create account' : 'Update password' }}
           </button>
         </form>
+        @if (authMode() !== 'register') {
+          <button type="button" class="text-button" (click)="toggleLegacyAccess()" [disabled]="busy()">
+            {{ legacyAccess() ? 'Use email address' : 'Use existing username' }}
+          </button>
+        }
         @if (authMode() === 'login') {
           <div class="auth-actions">
             <button type="button" class="text-button" (click)="setAuthMode('register')" [disabled]="busy()">Create an account</button>
@@ -59,8 +65,8 @@
           </div>
           <div class="sign-in-options" aria-label="Demo accounts">
             <span class="muted">Demo accounts</span>
-            <button type="button" class="outline" (click)="signIn('claimant', 'claims-demo')" [disabled]="busy()">Continue as claimant</button>
-            <button type="button" class="outline" (click)="signIn('officer', 'claims-demo')" [disabled]="busy()">Continue as officer</button>
+            <button type="button" class="outline" (click)="signIn('claimant@example.test', 'claims-demo')" [disabled]="busy()">Continue as claimant</button>
+            <button type="button" class="outline" (click)="signIn('officer@example.test', 'claims-demo')" [disabled]="busy()">Continue as officer</button>
           </div>
         } @else {
           <button type="button" class="text-button" (click)="setAuthMode('login')" [disabled]="busy()">Back to sign in</button>
@@ -68,6 +74,27 @@
       }
     </section>
   } @else {
+    @if (!user()?.email) {
+      <section class="panel email-upgrade">
+        <h2>Add your email address</h2>
+        <p class="muted">Use this address the next time you sign in or reset your password.</p>
+        <form #emailForm="ngForm" (ngSubmit)="addEmail()">
+          <div class="fields">
+            <label>Email address
+              <input name="newEmail" type="email" [(ngModel)]="newEmail" email required maxlength="254"
+                     autocomplete="email">
+            </label>
+            <label>Current password
+              <input name="currentPassword" type="password" [(ngModel)]="currentPassword" required maxlength="72"
+                     autocomplete="current-password">
+            </label>
+          </div>
+          <div class="button-row">
+            <button type="submit" [disabled]="emailForm.invalid || busy()">Save email</button>
+          </div>
+        </form>
+      </section>
+    }
     @if (isOfficer()) {
       <nav class="officer-nav" aria-label="Officer workspace">
         <button type="button" class="text-button" (click)="officerView.set('queue')" [disabled]="busy()"

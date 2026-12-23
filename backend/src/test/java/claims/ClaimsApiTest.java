@@ -5,7 +5,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -24,6 +26,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ClaimsApiTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired JdbcClient jdbc;
+    @Autowired PasswordEncoder passwords;
 
     @Test
     void anonymousRequestsCannotReadClaims() throws Exception {
@@ -128,26 +132,29 @@ class ClaimsApiTest {
     @Test
     void newAccountSignsInAndRecoveryRotatesTheCodeAndRevokesAnOldSession() throws Exception {
         var beforeRegistration = anonymousSession();
-        String account = "new.claimant";
+        String account = "new.claimant@example.test";
         String firstPassword = "initial password 212";
         String nextPassword = "replacement password 328";
         String registration = json.writeValueAsString(java.util.Map.of(
-                "username", account, "password", firstPassword, "role", "OFFICER"));
+                "email", account.toUpperCase(java.util.Locale.ROOT), "password", firstPassword, "role", "OFFICER"));
         mvc.perform(post("/api/auth/register").contentType("application/json").content(registration))
                 .andExpect(status().isForbidden());
         var registered = command(beforeRegistration, "/api/auth/register", registration)
                 .andExpect(status().isCreated()).andReturn();
+        command(beforeRegistration, "/api/auth/register", json.writeValueAsString(java.util.Map.of(
+                "email", account, "password", firstPassword))).andExpect(status().isConflict());
         String code = json.readTree(registered.getResponse().getContentAsString()).get("recoveryCode").asText();
         var authenticated = passwordLogin(beforeRegistration, account, firstPassword)
                 .andExpect(status().isNoContent()).andReturn();
         var oldSession = (MockHttpSession) authenticated.getRequest().getSession(false);
         mvc.perform(get("/api/me").session(oldSession)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(account))
                 .andExpect(jsonPath("$.role").value("CLAIMANT"));
         mvc.perform(get("/api/staff/claim-amounts").session(oldSession)).andExpect(status().isForbidden());
 
         var recoverySession = anonymousSession();
         String reset = json.writeValueAsString(java.util.Map.of(
-                "username", account, "password", nextPassword, "recoveryCode", code));
+                "identifier", account, "password", nextPassword, "recoveryCode", code));
         command(recoverySession, "/api/auth/reset-password", reset)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.recoveryCode").value(org.hamcrest.Matchers.not(code)));
@@ -163,6 +170,35 @@ class ClaimsApiTest {
         mvc.perform(post("/api/auth/logout").session(current).header("X-CSRF-TOKEN", csrf))
                 .andExpect(status().isNoContent());
         assert current.isInvalid();
+    }
+
+    @Test
+    void linkingAnEmailPreservesTheLegacyAccountAndItsClaims() throws Exception {
+        String legacyId = "legacy.claimant";
+        String password = "legacy password 217";
+        String email = "legacy.claimant@example.test";
+        jdbc.sql("insert into claim_accounts (username, password_hash, role) values (:id, :password, 'CLAIMANT')")
+                .param("id", legacyId).param("password", passwords.encode(password)).update();
+
+        var login = passwordLogin(anonymousSession(), legacyId, password)
+                .andExpect(status().isNoContent()).andReturn();
+        var session = (MockHttpSession) login.getRequest().getSession(false);
+        var identity = mvc.perform(get("/api/me").session(session))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.username").value(legacyId))
+                .andExpect(jsonPath("$.email").isEmpty()).andReturn();
+        String csrf = json.readTree(identity.getResponse().getContentAsString()).get("csrfToken").asText();
+        var credentials = new Login(null, session, csrf);
+        String id = fileClaim(credentials, "HKD", "100");
+        command(credentials, "/api/auth/email", json.writeValueAsString(java.util.Map.of(
+                "email", email, "password", "invalid password"))).andExpect(status().isBadRequest());
+        command(credentials, "/api/auth/email", json.writeValueAsString(java.util.Map.of(
+                "email", email, "password", password))).andExpect(status().isNoContent());
+
+        passwordLogin(anonymousSession(), legacyId, password).andExpect(status().isUnauthorized());
+        var emailLogin = passwordLogin(anonymousSession(), email, password)
+                .andExpect(status().isNoContent()).andReturn();
+        mvc.perform(get("/api/claims/" + id).session((MockHttpSession) emailLogin.getRequest().getSession(false)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id));
     }
 
     @Test
@@ -237,7 +273,7 @@ class ClaimsApiTest {
     }
 
     private static String authorization(String user) {
-        return "Basic " + Base64.getEncoder().encodeToString((user + ":claims-demo").getBytes(UTF_8));
+        return "Basic " + Base64.getEncoder().encodeToString((user + "@example.test:claims-demo").getBytes(UTF_8));
     }
 
     private record Login(String authorization, MockHttpSession session, String csrf) {}

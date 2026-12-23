@@ -156,6 +156,8 @@ textarea { resize: vertical; }
 .chart-track span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
 .chart-bar > strong { text-align: right; font-variant-numeric: tabular-nums; }
 .chart-pages { margin-top: .85rem; }
+.email-upgrade { margin-bottom: 1rem; }
+.email-upgrade p { margin: .45rem 0 .8rem; }
 
 @media (max-width: 680px) {
   .chart-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
