@@ -1,15 +1,19 @@
-# Claims desk
+# Claims Desk
 
-A local assessment app for filing, reviewing, and deciding motor and property claims. One Angular app serves claimants and claims officers.
+Claims Desk is a local application for motor and property claims. Claimants report incidents, respond to requests for information, and track decisions. Officers manage the queue, assess claims, and track outstanding exposure.
 
 ## Run locally
 
-Use Java 21, Maven 3.9, and Node.js 24.15 or later within the 24.x line with npm. Start the backend and frontend in separate terminals from the repository root.
+Install Java 21, Maven 3.9, and Node.js 24.15 or later in the 24.x line with npm. Run these commands in separate terminals from the repository root.
+
+**Backend**
 
 ```bash
 cd backend
 mvn spring-boot:run
 ```
+
+**Frontend**
 
 ```bash
 cd frontend
@@ -17,15 +21,20 @@ npm ci
 npm start
 ```
 
-Open [http://127.0.0.1:4200](http://127.0.0.1:4200). The first startup downloads dependencies and runs the Flyway migration. The backend binds to loopback on port 8080. The Angular development server proxies `/api` to that port. H2 stores claims in `backend/data/` so they survive a restart.
+Open [Claims Desk](http://127.0.0.1:4200/). The Angular server forwards API requests to Spring Boot on port 8080. Flyway applies database migrations at startup. The H2 database lives in `backend/data/` and keeps claims between restarts.
 
-## Accounts
+## Set up accounts
 
-Claimants use **Create an account** and sign in with email and password. Save the recovery code shown at registration. **Reset password or activate account** accepts that code and issues a new one when you set a password.
+| Role | How to get access |
+| --- | --- |
+| Claimant | Select **Create an account**, enter an email and password, and save the recovery code shown after registration. |
+| Claims officer | Use the email and private activation code supplied by the administrator. Select **Reset password or activate account** to set a password. |
 
-For the local workspace, the recommended first officer address is **`officer@claims.example`**. If it has already been provisioned, open the private activation file at `backend/data/officer-activation.txt`, choose **Reset password or activate account**, and set your password. The activation code expires after 24 hours or on first use. Save the replacement recovery code privately. Remove the activation file after use.
+Use your email and password to sign in. If you reset your password using your recovery code, save the replacement code shown on screen.
 
-For a fresh checkout, stop the running backend so it releases the file database. From WSL or Linux, build and provision the officer as follows.
+### First officer on a new installation
+
+Provision the account from WSL or Linux. Run the command before starting the backend, or stop the backend first so it releases the H2 database file.
 
 ```bash
 cd backend
@@ -36,50 +45,57 @@ java -jar target/claims-0.1.0.jar \
   --activation-file=data/officer-activation.txt
 ```
 
-The command runs without HTTP and creates the private file with owner-only permissions. Restart the backend after provisioning. Public registration creates claimant accounts. The administrator supplies first-time officer access privately.
+The provisioning command writes a one-time activation code to an owner-only file. The code expires after 24 hours. Start the backend, open **Reset password or activate account**, enter `officer@claims.example` and the code, then set your password. Save the replacement recovery code privately and remove the activation file after use.
 
-Claim ownership stays linked to an internal account ID. Accounts without an email are disabled, and their existing claims remain available to officers. An officer can take over an open claim when its previous assignee is inactive.
+If `backend/data/officer-activation.txt` already exists in your local workspace, use the code in that file for first-time activation. If you have already activated the account, sign in with the password you set.
 
 ## Walk through a claim
 
-1. Create a claimant account and report a motor incident with an estimated loss of MYR 1,250.
-2. Sign in as an officer. Review the numeric cards and recent incidents on **Overview**, then pick up the claim and ask for a repair estimate.
-3. Return as the claimant and provide the estimate. The history records the request and response.
-4. Return as the officer and settle for MYR 1,100, or reject the claim with a reason. The estimated loss drops out of outstanding exposure.
-5. Reopen the claim as the claimant to see the decision.
+1. As a claimant, report a motor incident with an estimated loss of MYR 1,250.
+2. As an officer, open **Overview** to see the status counts and outstanding exposure. Find the incident in **Claims queue**, assign it to yourself, and request a repair estimate.
+3. As the claimant, open the claim and submit the requested information.
+4. As the officer, settle the claim for MYR 1,100 or record a rejection with a reason. The estimated loss drops out of outstanding exposure.
+5. As the claimant, reopen the claim to see its decision and history.
 
-**Claims queue** supports search by reference, type, or description and filtering by status. **Claim amounts** compares estimates by currency and inclusive incident-date range. Its high and low figures cover all matching claims, including closed claims. Select a bar to open the claim. The office overview's exposure figures cover open claims and use the claimant's stated estimate. Settlement records the approved amount.
+**Claims queue** supports search by reference, type, or description and filtering by status. **Claim amounts** compares estimated losses by currency and incident-date range. The date endpoints are inclusive. Select a bar to open that claim. The chart includes any matching claim, while outstanding exposure sums open claims only, separately by currency.
 
-## How it works
+## Architecture
 
-Spring MVC handles the JSON API. Spring Security authenticates browser sessions and gates routes by role. The database stores password hashes and recovery-code digests. Self-service registration only creates claimant accounts. The service limits claimant queries to the authenticated owner. Only the assigned officer can make review decisions. The domain enforces the workflow and JPA writes the history and claim update in one transaction. Optimistic locking stops simultaneous assignments from both succeeding.
-
-| API | Purpose |
+| Layer | Implementation |
 | --- | --- |
-| `GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout` | Start a CSRF-protected session, sign in, and sign out |
-| `POST /api/auth/register`, `POST /api/auth/reset-password` | Register a claimant or reset a password with a recovery code |
-| `GET /api/me` | Get the signed-in identity, role, and CSRF token |
-| `GET /api/claims`, `GET /api/claims/{id}` | List visible claims and open a claim with its history |
-| `POST /api/claims`, `POST /api/claims/{id}/respond` | File a claim and respond to an information request |
-| `POST /api/staff/claims/{id}/{action}` | Assign, request information, or record a decision |
-| `GET /api/staff/summary` | Read status counts, open workload by officer, and exposure by currency |
-| `GET /api/staff/claim-amounts?currency=MYR&from=2025-01-01&through=2025-03-31` | Read filtered claim estimates and their range |
+| Frontend | Angular provides role-specific navigation and calls the REST API. |
+| API and authentication | Spring Boot, Spring MVC, and Spring Security handle HTTP requests, email sign-in, browser sessions, CSRF, and role checks. |
+| Claims and storage | JPA persists workflow state and history in one transaction. Optimistic locking prevents two officers from successfully claiming the same assignment. H2 stores local data, and Flyway versions the schema. |
 
-For session login, fetch `GET /api/auth/csrf` and submit the URL-encoded `email` and `password`, with the session cookie and token as `X-CSRF-TOKEN`. Login rotates the session and CSRF token. Use the refreshed token from `GET /api/me` on authenticated writes. Staff action paths are `assign`, `request-information`, and `decision`.
+Claims reference a stable internal account ID. The backend checks ownership for claimant requests and assignment for officer review actions. REST keeps the workflow in one service and returns the updated state after each action. Kafka would have a role if an independent consumer needed claim events, such as for notifications or reporting.
 
-The claims workflow fits in one transaction boundary. REST returns the result of each action, and users can return later to see the persisted state. If notifications become an independent workload, a transactional outbox would let a worker publish decision events to Kafka without coupling the API response to broker delivery.
+### API reference
 
-H2 keeps startup independent of Docker and database provisioning. Flyway owns the schema, and Hibernate validates it. Shared deployment should integrate an organizational identity provider and MFA, enforce market and team access, and verify database migrations and query plans on the target database. As data volume grows, add pagination to the queue and measure the summary queries before changing how they aggregate.
+| Request | Purpose |
+| --- | --- |
+| `GET /api/auth/csrf` | Start a session and get a CSRF token |
+| `POST /api/auth/register` | Register a claimant |
+| `POST /api/auth/login`, `POST /api/auth/logout` | Sign in by email and end the session |
+| `POST /api/auth/reset-password` | Activate an officer account or reset a password with a recovery code |
+| `GET /api/me` | Read the signed-in identity, role, and current CSRF token |
+| `GET /api/claims`, `GET /api/claims/{id}` | List visible claims or open one with its history |
+| `POST /api/claims`, `POST /api/claims/{id}/respond` | Report an incident or answer a request for information |
+| `POST /api/staff/claims/{id}/assign` | Assign a claim to the signed-in officer |
+| `POST /api/staff/claims/{id}/request-information` | Ask the claimant for more information |
+| `POST /api/staff/claims/{id}/decision` | Settle or reject a claim |
+| `GET /api/staff/summary`, `GET /api/staff/claim-amounts` | Read workload and exposure totals or filter estimated losses by currency and date |
+
+To sign in through the API, get a token from `GET /api/auth/csrf`. Send the session cookie and the token in the `X-CSRF-TOKEN` header with the URL-encoded `email` and `password`. After sign-in, get the new CSRF token from `GET /api/me` before making authenticated writes.
 
 ## Verify
+
+Run from the repository root after installing the frontend dependencies.
 
 ```bash
 mvn -f backend/pom.xml test
 npm --prefix frontend run build
 ```
 
-The backend suite runs against an isolated H2 database and covers the HTTP contract, ownership, concurrent assignment, state transitions, validation, CSRF, and exposure. The Angular build checks the production bundle and template types.
+The Spring integration suite uses an isolated database and covers email-only access, claim ownership, officer authorization, CSRF, recovery, concurrent assignment, state transitions, and exposure totals. The Angular build checks templates and produces the application bundle.
 
-For the panel, show the workflow first, then use the tests to explain ownership and concurrency. Discuss why the app uses one service and what would justify adding Kafka, a production database, or deployment automation.
-
-See the [scope](doc/scope.md), [security verification](doc/security.md), and [AI working journal](doc/ai-working-journal.md).
+The [scope](doc/scope.md) records the assessment boundaries. The [security notes](doc/security.md) describe the controls checked locally and what shared deployment requires. The [AI working journal](doc/ai-working-journal.md) records the main decisions and verification.
