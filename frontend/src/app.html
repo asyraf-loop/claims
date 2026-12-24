@@ -78,33 +78,37 @@
     <aside class="sidebar">
       <span class="brand"><span class="brand-icon" aria-hidden="true"></span>Claims Desk</span>
       <nav aria-label="Main menu">
+        @if (!securityBlocked()) {
         @if (isOfficer()) {
           <button type="button" (click)="showOverview()" [disabled]="busy()"
-                  [attr.aria-current]="officerView() === 'overview' ? 'page' : null">Overview</button>
+                  [attr.aria-current]="!securityPage() && officerView() === 'overview' ? 'page' : null">Overview</button>
           <button type="button" (click)="showActionQueue()" [disabled]="busy()"
-                  [attr.aria-current]="officerView() === 'needs-action' ? 'page' : null">Needs my action</button>
-          <button type="button" (click)="officerView.set('queue')" [disabled]="busy()"
-                  [attr.aria-current]="officerView() === 'queue' ? 'page' : null">Claims queue</button>
+                  [attr.aria-current]="!securityPage() && officerView() === 'needs-action' ? 'page' : null">Needs my action</button>
+          <button type="button" (click)="showClaimsQueue()" [disabled]="busy()"
+                  [attr.aria-current]="!securityPage() && officerView() === 'queue' ? 'page' : null">Claims queue</button>
           <button type="button" (click)="showDashboard()" [disabled]="busy()"
-                  [attr.aria-current]="officerView() === 'dashboard' ? 'page' : null">Claim amounts</button>
+                  [attr.aria-current]="!securityPage() && officerView() === 'dashboard' ? 'page' : null">Claim amounts</button>
           <button type="button" (click)="showPerformance()" [disabled]="busy()"
-                  [attr.aria-current]="officerView() === 'performance' ? 'page' : null">Team performance</button>
+                  [attr.aria-current]="!securityPage() && officerView() === 'performance' ? 'page' : null">Team performance</button>
           @if (account.staffAdmin) {
             <button type="button" (click)="showStaff()" [disabled]="busy()"
-                    [attr.aria-current]="officerView() === 'staff' ? 'page' : null">Staff administration</button>
+                    [attr.aria-current]="!securityPage() && officerView() === 'staff' ? 'page' : null">Staff administration</button>
             <button type="button" (click)="showPolicies()" [disabled]="busy()"
-                    [attr.aria-current]="officerView() === 'policies' ? 'page' : null">Policy management</button>
+                    [attr.aria-current]="!securityPage() && officerView() === 'policies' ? 'page' : null">Policy management</button>
           }
         } @else {
           <button type="button" (click)="showMyClaims()" [disabled]="busy()"
-                  [attr.aria-current]="!creating() && !showingNotifications() ? 'page' : null">My claims</button>
+                  [attr.aria-current]="!securityPage() && !creating() && !showingNotifications() ? 'page' : null">My claims</button>
           <button type="button" (click)="startClaim()" [disabled]="busy()"
-                  [attr.aria-current]="creating() ? 'page' : null">Report incident</button>
+                  [attr.aria-current]="!securityPage() && creating() ? 'page' : null">Report incident</button>
           <button type="button" (click)="showNotifications()" [disabled]="busy()"
-                  [attr.aria-current]="showingNotifications() ? 'page' : null">
+                  [attr.aria-current]="!securityPage() && showingNotifications() ? 'page' : null">
             Notifications @if (unreadCount()) { <span class="menu-count">{{ unreadCount() }} unread</span> }
           </button>
         }
+        }
+        <button type="button" (click)="showSecurity()" [disabled]="busy()"
+                [attr.aria-current]="securityPage() ? 'page' : null">Account security</button>
       </nav>
     </aside>
     <div class="work-area">
@@ -120,7 +124,7 @@
         @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
         @if (notice()) { <p class="alert notice" role="status">{{ notice() }}</p> }
         <div class="page-header">
-          <h1>{{ isOfficer() ? officerTitles[officerView()] : creating() ? 'Report an incident' : showingNotifications() ? 'Notifications' : 'My claims' }}</h1>
+          <h1>{{ securityPage() ? 'Account security' : isOfficer() ? officerTitles[officerView()] : creating() ? 'Report an incident' : showingNotifications() ? 'Notifications' : 'My claims' }}</h1>
           @if (!creating()) {
             <button type="button" class="outline" (click)="refresh()" [disabled]="busy()">Refresh</button>
           }
@@ -153,7 +157,55 @@
         </section>
       }
     }
-    @if (showingNotifications()) {
+    @if (securityPage()) {
+      @if (assurance(); as security) {
+        <div class="action-groups">
+          <section class="panel chart">
+            <h2>Email verification</h2>
+            @if (security.emailVerified) {
+              <p class="muted">Verified for {{ account.email }}</p>
+            } @else if (security.emailAvailable) {
+              <p class="muted">Send a code to {{ account.email }} and enter it here to verify ownership.</p>
+              <button class="outline" type="button" (click)="sendEmailCode()" [disabled]="busy()">Send verification code</button>
+              <form #emailProof="ngForm" (ngSubmit)="confirmEmail()" class="action-form">
+                <label>Email verification code <input name="code" [(ngModel)]="verifyEmailCode" required minlength="43" maxlength="43" autocomplete="off"></label>
+                <div class="button-row"><button type="submit" [disabled]="busy() || emailProof.invalid">Verify email</button></div>
+              </form>
+            } @else { <p class="muted">Email delivery has not been configured.</p> }
+          </section>
+          @if (isOfficer()) {
+            <section class="panel chart">
+              <h2>Officer authenticator</h2>
+              @if (security.mfaEnabled && !security.mfaRequired) {
+                <p class="muted">Your authenticator is active.</p>
+              } @else if (security.mfaEnabled) {
+                <form class="action-form" #challenge="ngForm" (ngSubmit)="verifyAuthenticator(false)">
+                  <label>Authenticator code <input name="code" [(ngModel)]="authenticatorCode" inputmode="numeric"
+                         autocomplete="one-time-code" required pattern="[0-9]{6}" maxlength="6"></label>
+                  <div class="button-row"><button type="submit" [disabled]="busy() || challenge.invalid">Verify authenticator</button></div>
+                </form>
+              } @else if (!security.mfaAvailable) {
+                <p class="muted">Authenticator setup has not been configured on this server.</p>
+              } @else if (authenticatorKey()) {
+                <p class="muted">Add a time-based account in your authenticator app with this setup key.</p>
+                <label>Setup key <input [value]="authenticatorKey()" autocomplete="off" readonly></label>
+                <form class="action-form" #enrollment="ngForm" (ngSubmit)="verifyAuthenticator(true)">
+                  <label>Authenticator code <input name="code" [(ngModel)]="authenticatorCode" inputmode="numeric"
+                         autocomplete="one-time-code" required pattern="[0-9]{6}" maxlength="6"></label>
+                  <div class="button-row"><button type="submit" [disabled]="busy() || enrollment.invalid">Enable authenticator</button></div>
+                </form>
+              } @else {
+                <form class="action-form" #setup="ngForm" (ngSubmit)="beginAuthenticator()">
+                  <label>Current password <input name="password" [(ngModel)]="enrollmentPassword" type="password"
+                         autocomplete="current-password" required maxlength="72"></label>
+                  <div class="button-row"><button type="submit" [disabled]="busy() || setup.invalid">Set up authenticator</button></div>
+                </form>
+              }
+            </section>
+          }
+        </div>
+      }
+    } @else if (showingNotifications()) {
       <section class="panel" aria-label="Claim notifications">
         <ul class="claim-table">
           @for (item of notifications(); track item.id) {
@@ -353,7 +405,7 @@
             <div class="list-heading">
               <h2>{{ isOfficer() && officerView() === 'overview' ? 'Recent incidents' : 'Reported incidents' }}</h2>
               @if (isOfficer() && officerView() === 'overview') {
-                <button type="button" class="text-button" (click)="officerView.set('queue')" [disabled]="busy()">View claims queue</button>
+                <button type="button" class="text-button" (click)="showClaimsQueue()" [disabled]="busy()">View claims queue</button>
               }
             </div>
             @if (!isOfficer() || officerView() === 'queue') {

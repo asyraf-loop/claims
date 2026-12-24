@@ -22,11 +22,12 @@ import java.time.Clock;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class AccountSecurity {
     @Bean
-    SecurityFilterChain security(HttpSecurity http, Accounts accounts) throws Exception {
+    SecurityFilterChain security(HttpSecurity http, Accounts accounts, AccountAssurance assurance, OfficerMfa mfa) throws Exception {
         return http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/reset-password").permitAll()
+                        .requestMatchers("/api/auth/mfa/**").hasRole("OFFICER")
                         .requestMatchers("/api/admin/**").hasRole("STAFF_ADMIN")
                         .requestMatchers("/api/staff/**").hasRole("OFFICER")
                         .requestMatchers("/api/notifications", "/api/notifications/**", "/api/policies").hasRole("CLAIMANT")
@@ -36,7 +37,10 @@ class AccountSecurity {
                 .requestCache(cache -> cache.disable())
                 .formLogin(login -> login.loginProcessingUrl("/api/auth/login")
                         .usernameParameter("email")
-                        .successHandler((request, response, user) -> response.setStatus(204))
+                        .successHandler((request, response, user) -> {
+                            mfa.clearSession(request.getSession(false));
+                            response.setStatus(204);
+                        })
                         .failureHandler((request, response, failure) -> response.setStatus(401)))
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, failure) -> response.setStatus(401)))
@@ -45,15 +49,17 @@ class AccountSecurity {
                 .headers(headers -> headers.contentTypeOptions(options -> {})
                         .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'")))
                 .addFilterAfter(new AuthAttemptLimit(Clock.systemUTC()), CsrfFilter.class)
-                .addFilterBefore(new CredentialVersionFilter(accounts), AuthorizationFilter.class)
+                .addFilterBefore(new CredentialVersionFilter(accounts, assurance), AuthorizationFilter.class)
                 .build();
     }
 
     private static final class CredentialVersionFilter extends OncePerRequestFilter {
         private final Accounts accounts;
+        private final AccountAssurance assurance;
 
-        private CredentialVersionFilter(Accounts accounts) {
+        private CredentialVersionFilter(Accounts accounts, AccountAssurance assurance) {
             this.accounts = accounts;
+            this.assurance = assurance;
         }
 
         @Override
@@ -66,6 +72,13 @@ class AccountSecurity {
                 request.getSession(false).invalidate();
                 SecurityContextHolder.clearContext();
                 response.setStatus(401);
+                return;
+            }
+            String path = request.getRequestURI().substring(request.getContextPath().length());
+            if (authentication != null && authentication.getPrincipal() instanceof Accounts.AccountUser
+                    && !path.equals("/api/me") && !path.startsWith("/api/auth/")
+                    && assurance.state(authentication, request.getSession(false)).accessPending()) {
+                response.setStatus(403);
                 return;
             }
             chain.doFilter(request, response);

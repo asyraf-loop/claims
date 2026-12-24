@@ -46,6 +46,10 @@ type Chart = {
 };
 type ChartFilter = { currency: string; from: string; through: string };
 type AuthMode = 'login' | 'register' | 'reset';
+type Assurance = {
+  emailVerified: boolean; emailAvailable: boolean; emailRequired: boolean;
+  mfaAvailable: boolean; mfaEnabled: boolean; mfaRequired: boolean;
+};
 type OfficerView = 'overview' | 'needs-action' | 'queue' | 'dashboard' | 'performance' | 'staff' | 'policies';
 type ActionItem = Pick<Claim, 'id' | 'type' | 'incidentDate' | 'description'> & { waitingSince: string };
 type Performance = {
@@ -70,6 +74,16 @@ class ApiError extends Error {
   templateUrl: './app.html',
 })
 class ClaimsApp {
+  readonly assurance = signal<Assurance | null>(null);
+  readonly securityPage = signal(false);
+  readonly authenticatorKey = signal('');
+  readonly securityBlocked = computed(() => {
+    const state = this.assurance();
+    return !!(state?.emailRequired || state?.mfaRequired);
+  });
+  verifyEmailCode = '';
+  authenticatorCode = '';
+  enrollmentPassword = '';
   readonly user = signal<User | null>(null);
   readonly claims = signal<Claim[]>([]);
   readonly selected = signal<Detail | null>(null);
@@ -88,7 +102,7 @@ class ClaimsApp {
   readonly showingNotifications = signal(false);
   readonly unreadCount = computed(() => this.notifications().filter(item => !item.read).length);
   private readonly notificationPoll = window.setInterval(() => {
-    if (this.user()?.role === 'CLAIMANT' && !this.busy() && !document.hidden) {
+    if (this.user()?.role === 'CLAIMANT' && !this.securityBlocked() && !this.busy() && !document.hidden) {
       void this.loadNotifications().catch(() => {});
     }
   }, 30000);
@@ -170,7 +184,7 @@ class ClaimsApp {
         if (error instanceof ApiError && error.status === 401) return;
         throw error;
       }
-      await this.reload();
+      await this.initializeAccount();
     });
   }
 
@@ -196,7 +210,7 @@ class ClaimsApp {
       }
       this.password = '';
       this.user.set(await this.api<User>('/me'));
-      await this.reload();
+      await this.initializeAccount();
     });
   }
 
@@ -223,7 +237,67 @@ class ClaimsApp {
     });
   }
 
+  private async initializeAccount() {
+    await this.loadAssurance();
+    if (this.securityBlocked()) this.securityPage.set(true);
+    else await this.reload();
+  }
+
+  showSecurity() {
+    return this.run(async () => {
+      await this.loadAssurance();
+      this.securityPage.set(true);
+    });
+  }
+
+  sendEmailCode() {
+    return this.run(async () => {
+      await this.api<void>('/auth/email/send', {});
+      this.notice.set('Verification code sent to your email.');
+    });
+  }
+
+  confirmEmail() {
+    return this.run(async () => {
+      await this.api<void>('/auth/email/verify', { code: this.verifyEmailCode.trim() });
+      this.verifyEmailCode = '';
+      await this.updateAssurance('Email address verified.');
+    });
+  }
+
+  beginAuthenticator() {
+    return this.run(async () => {
+      const setup = await this.api<{ secret: string }>('/auth/mfa/setup', { password: this.enrollmentPassword });
+      this.enrollmentPassword = '';
+      this.authenticatorKey.set(setup.secret);
+    });
+  }
+
+  verifyAuthenticator(enrolling: boolean) {
+    return this.run(async () => {
+      await this.api<void>('/auth/mfa/' + (enrolling ? 'enroll' : 'challenge'),
+        { code: this.authenticatorCode.trim() });
+      this.authenticatorCode = '';
+      this.authenticatorKey.set('');
+      await this.updateAssurance(enrolling ? 'Authenticator enabled.' : 'Authenticator verified.');
+    });
+  }
+
+  private async loadAssurance() {
+    this.assurance.set(await this.api<Assurance>('/auth/security'));
+  }
+
+  private async updateAssurance(notice: string) {
+    await this.loadAssurance();
+    if (!this.securityBlocked()) await this.reload();
+    this.notice.set(notice);
+  }
+
   private clearSession() {
+    this.assurance.set(null);
+    this.securityPage.set(false);
+    this.authenticatorKey.set('');
+    this.verifyEmailCode = this.authenticatorCode = this.enrollmentPassword = '';
     this.user.set(null);
     this.claims.set([]);
     this.summary.set(null);
@@ -254,6 +328,10 @@ class ClaimsApp {
 
   refresh() {
     return this.run(async () => {
+      if (this.securityPage()) {
+        await this.loadAssurance();
+        return;
+      }
       await this.reload();
       if (this.officerView() === 'dashboard') {
         await this.loadChart(this.appliedFilter, this.chart()?.page ?? 0);
@@ -289,6 +367,7 @@ class ClaimsApp {
 
   showNotifications() {
     return this.run(async () => {
+      this.securityPage.set(false);
       await this.loadNotifications();
       this.creating.set(false);
       this.cancelAction();
@@ -334,7 +413,13 @@ class ClaimsApp {
     });
   }
 
+  showClaimsQueue() {
+    this.securityPage.set(false);
+    this.officerView.set('queue');
+  }
+
   showPolicies() {
+    this.securityPage.set(false);
     this.officerView.set('policies');
   }
 
@@ -353,6 +438,7 @@ class ClaimsApp {
 
   showStaff() {
     return this.run(async () => {
+      this.securityPage.set(false);
       await this.loadStaff();
       this.officerView.set('staff');
     });
@@ -397,6 +483,7 @@ class ClaimsApp {
 
   showPerformance() {
     return this.run(async () => {
+      this.securityPage.set(false);
       await this.loadPerformance();
       this.officerView.set('performance');
     });
@@ -411,6 +498,7 @@ class ClaimsApp {
 
   showDashboard() {
     return this.run(async () => {
+      this.securityPage.set(false);
       await this.loadChart(this.appliedFilter, this.chart()?.page ?? 0);
       this.officerView.set('dashboard');
     });
@@ -418,6 +506,7 @@ class ClaimsApp {
 
   showActionQueue() {
     return this.run(async () => {
+      this.securityPage.set(false);
       await this.loadActionQueue();
       this.selected.set(null);
       this.cancelAction();
@@ -430,6 +519,7 @@ class ClaimsApp {
   }
 
   showOverview() {
+    this.securityPage.set(false);
     this.selected.set(null);
     this.cancelAction();
     this.officerView.set('overview');
@@ -460,6 +550,7 @@ class ClaimsApp {
   }
 
   startClaim() {
+    this.securityPage.set(false);
     this.showingNotifications.set(false);
     this.draft = this.emptyDraft();
     this.selected.set(null);
@@ -470,6 +561,7 @@ class ClaimsApp {
   }
 
   showMyClaims() {
+    this.securityPage.set(false);
     this.showingNotifications.set(false);
     this.creating.set(false);
     this.cancelAction();

@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.io.IOException;
 import java.time.Clock;
@@ -43,7 +44,8 @@ final class AuthAttemptLimit extends OncePerRequestFilter {
     }
 
     private static boolean isAccountEntry(String path) {
-        return LOGIN.equals(path) || REGISTER.equals(path) || RESET.equals(path);
+        return LOGIN.equals(path) || REGISTER.equals(path) || RESET.equals(path)
+                || path.startsWith("/api/auth/mfa/") || path.startsWith("/api/auth/email/");
     }
 
     private synchronized boolean allowAttempt(String path, String address, String email) {
@@ -52,9 +54,11 @@ final class AuthAttemptLimit extends OncePerRequestFilter {
         if (!usePermit(source, LOGIN.equals(path) ? 60 : 15, now)) {
             return false;
         }
-        if (!LOGIN.equals(path) || email == null || email.length() > 254) {
-            return true;
+        if (path.startsWith("/api/auth/mfa/") || path.startsWith("/api/auth/email/")) {
+            var user = SecurityContextHolder.getContext().getAuthentication();
+            return user == null || usePermit(new Key(path, "", user.getName()), 8, now);
         }
+        if (!LOGIN.equals(path) || email == null || email.length() > 254) return true;
         String normalized = email.strip().toLowerCase(Locale.ROOT);
         return usePermit(new Key(path, address, normalized), 10, now)
                 && usePermit(new Key(path, "", normalized), 25, now);

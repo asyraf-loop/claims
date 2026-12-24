@@ -23,8 +23,12 @@ class OfficerProvisioning {
     record OfficerEmail(@NotBlank @Email @Size(max = 254) String address) {}
 
     @Bean
-    ApplicationRunner provisionOfficer(Accounts accounts, Validator validator, TransactionTemplate transaction) {
+    ApplicationRunner provisionOfficer(Accounts accounts, Validator validator, TransactionTemplate transaction, OfficerMfa mfa) {
         return args -> {
+            if (args.containsOption("reset-officer-mfa")) {
+                mfa.reset(option(args.getOptionValues("reset-officer-mfa"), "reset-officer-mfa"));
+                return;
+            }
             if (args.containsOption("grant-staff-admin")) {
                 accounts.grantStaffAdmin(option(args.getOptionValues("grant-staff-admin"), "grant-staff-admin"));
                 return;

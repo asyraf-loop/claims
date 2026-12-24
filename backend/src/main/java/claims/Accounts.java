@@ -82,6 +82,12 @@ class Accounts implements UserDetailsService {
         return code;
     }
 
+    boolean matchesPassword(String account, String password) {
+        String hash = jdbc.sql("select password_hash from claim_accounts where account_id = :id and enabled = true")
+                .param("id", account).query(String.class).optional().orElse(null);
+        return hash != null && passwords.matches(checkPassword(password), hash);
+    }
+
     String emailFor(String accountId) {
         return jdbc.sql("select email from claim_accounts where account_id = :accountId")
                 .param("accountId", accountId).query(String.class).single();
@@ -169,13 +175,13 @@ class Accounts implements UserDetailsService {
         return password;
     }
 
-    private String recoveryCode() {
+    String recoveryCode() {
         byte[] bytes = new byte[32];
         randomness.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    private static String digest(String code) {
+    static String digest(String code) {
         try {
             byte[] hashed = MessageDigest.getInstance("SHA-256").digest(code.getBytes(StandardCharsets.US_ASCII));
             return HexFormat.of().formatHex(hashed);

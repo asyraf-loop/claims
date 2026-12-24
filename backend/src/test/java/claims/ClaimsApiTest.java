@@ -7,7 +7,12 @@ import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mail.MailSender;
+import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,15 +31,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:claims-test;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:claims-test;DB_CLOSE_DELAY=-1",
+        "claims.mail.from=claims@fixture.example",
+        "claims.mfa.key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+})
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@Import(ClaimsApiTest.MailCapture.class)
 class ClaimsApiTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcClient jdbc;
     @Autowired PasswordEncoder passwords;
     @Autowired Accounts accounts;
+    @Autowired CapturedMail mail;
     private static final String FIXTURE_PASSWORD = "Integration test only 300";
     private static final String FIXTURE_DOMAIN = "@fixture.example";
 
@@ -49,6 +60,8 @@ class ClaimsApiTest {
         fixture("evidence-owner", "CLAIMANT", true);
         fixture("queue-officer", "OFFICER", true);
         fixture("staff-admin-test", "OFFICER", true);
+        fixture("mfa-officer", "OFFICER", true);
+        fixture("mail-claimant", "CLAIMANT", true);
         accounts.grantStaffAdmin("staff-admin-test" + FIXTURE_DOMAIN);
     }
 
@@ -64,6 +77,65 @@ class ClaimsApiTest {
     @Test
     void anonymousRequestsCannotReadClaims() throws Exception {
         mvc.perform(get("/api/claims")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void emailVerificationSendsToTheAccountAndConsumesTheCode() throws Exception {
+        var owner = login("mail-claimant");
+        var unrelated = login("claimant2");
+        command(owner, "/api/auth/email/send", "{}").andExpect(status().isNoContent());
+        command(owner, "/api/auth/email/send", "{}").andExpect(status().isTooManyRequests());
+        org.assertj.core.api.Assertions.assertThat(mail.last.getTo()).containsExactly("mail-claimant" + FIXTURE_DOMAIN);
+        String code = mail.last.getText().lines().filter(line -> line.matches("[A-Za-z0-9_-]{43}")).findFirst().orElseThrow();
+        String request = json.writeValueAsString(java.util.Map.of("code", code));
+        command(unrelated, "/api/auth/email/verify", request).andExpect(status().isBadRequest());
+        command(owner, "/api/auth/email/verify", request).andExpect(status().isNoContent());
+        command(owner, "/api/auth/email/verify", request).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/auth/security").session(owner.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.emailVerified").value(true));
+    }
+
+    @Test
+    void officerEnrollmentProtectsNewSessionsAndRejectsAuthenticatorReplay() throws Exception {
+        var officer = login("mfa-officer");
+        var setup = command(officer, "/api/auth/mfa/setup", json.writeValueAsString(java.util.Map.of("password", FIXTURE_PASSWORD)))
+                .andExpect(status().isOk()).andReturn();
+        String secret = json.readTree(setup.getResponse().getContentAsString()).get("secret").asText();
+        var generator = new com.eatthepath.otp.TimeBasedOneTimePasswordGenerator();
+        var key = new javax.crypto.spec.SecretKeySpec(
+                new org.apache.commons.codec.binary.Base32().decode(secret), generator.getAlgorithm());
+        String firstCode = generator.generateOneTimePasswordString(key, java.time.Instant.now());
+        String enrollment = json.writeValueAsString(java.util.Map.of("code", firstCode));
+        command(officer, "/api/auth/mfa/enroll", enrollment).andExpect(status().isNoContent());
+        mvc.perform(get("/api/staff/summary").session(officer.session())).andExpect(status().isOk());
+
+        var newSession = login("mfa-officer");
+        mvc.perform(get("/api/staff/summary").session(newSession.session())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/auth/security").session(newSession.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.mfaRequired").value(true));
+        command(newSession, "/api/auth/mfa/challenge", enrollment).andExpect(status().isBadRequest());
+        String nextCode = generator.generateOneTimePasswordString(key, java.time.Instant.now().plusSeconds(30));
+        command(newSession, "/api/auth/mfa/challenge", json.writeValueAsString(java.util.Map.of("code", nextCode)))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/staff/summary").session(newSession.session())).andExpect(status().isOk());
+    }
+
+    static class CapturedMail implements MailSender {
+        SimpleMailMessage last;
+
+        @Override
+        public void send(SimpleMailMessage message) { last = new SimpleMailMessage(message); }
+
+        @Override
+        public void send(SimpleMailMessage... messages) {
+            for (SimpleMailMessage message : messages) send(message);
+        }
+    }
+
+    @TestConfiguration
+    static class MailCapture {
+        @Bean
+        CapturedMail capturedMail() { return new CapturedMail(); }
     }
 
     @Test

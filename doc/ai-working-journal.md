@@ -63,3 +63,10 @@
 - **Prompt.** Add a Needs my action view for new claimant replies and unassigned claims.
 - **AI choice.** Show replies only to the assigned officer and sort them by the latest reply. Keep opening a claim separate from progressing it. List unassigned claims by submission time and remove them when picked up.
 - **Verification.** Sixteen API tests passed. Chromium verified both groups, focus on the latest reply, evidence download, and removal from the action queue after settlement.
+
+## Claims operations and account security
+
+- **Prompt.** Implement the seven remaining application features in sequence.
+- **Workflow.** Added claimant notifications for information requests and decisions, team performance by filing date, and optional evidence at first submission. Added staff invitations, roster management, deactivation, and audited reassignment. Added policy checks for coverage and a settlement cap, external payment records, and a Stripe test adapter.
+- **Identity.** Added expiring email verification codes and officer authenticator enrollment to Account security. A deployment can require both. Existing local accounts can enroll when ready.
+- **Verification.** The final Maven run passed 26 tests and Angular built successfully. Chromium completed the claimant, officer, and administrator workflows, including email delivery to a local SMTP fixture and officer MFA on a new session. The payout adapter passed against a simulated provider. Windows reached the upgraded local app.

@@ -96,6 +96,8 @@ WantedBy=multi-user.target
 
 The working directory makes the app's default relative database path resolve to `/var/lib/claims/data/claims.mv.db`. Secure session cookies are enabled for HTTPS. Spring Boot uses the forwarding headers added by the loopback proxy. [Spring Boot proxy configuration](https://docs.spring.io/spring-boot/how-to/webserver.html#howto.webserver.use-behind-a-proxy-server)
 
+For shared use, configure authenticated SMTP and the MFA encryption key using protected service configuration. Test email delivery and officer authenticator enrollment before enabling `CLAIMS_REQUIRE_VERIFIED_EMAIL=true` and `CLAIMS_REQUIRE_OFFICER_MFA=true`. Keep the MFA key in the deployment's secret store and include it in the recovery plan so restored accounts can still use their authenticators. [Account verification settings](../README.md#configure-account-verification-and-payments)
+
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now claims

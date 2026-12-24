@@ -1,5 +1,6 @@
 package claims;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -22,15 +23,24 @@ class StripeSandbox {
     private final String secret;
     private final RestClient client;
 
+    @Autowired
     StripeSandbox(@Value("${claims.stripe.test-secret:}") String secret) {
+        this(secret, defaultClient());
+    }
+
+    StripeSandbox(String secret, RestClient client) {
         this.secret = secret;
         if (!secret.isBlank() && !available()) {
             throw new IllegalArgumentException("Claims Desk accepts only a Stripe test key.");
         }
+        this.client = client;
+    }
+
+    private static RestClient defaultClient() {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(5));
         factory.setReadTimeout(Duration.ofSeconds(10));
-        client = RestClient.builder().baseUrl("https://api.stripe.com").requestFactory(factory).build();
+        return RestClient.builder().baseUrl("https://api.stripe.com").requestFactory(factory).build();
     }
 
     boolean available() {
