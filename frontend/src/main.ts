@@ -1,4 +1,4 @@
-import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { bootstrapApplication } from '@angular/platform-browser';
@@ -57,7 +57,7 @@ class ApiError extends Error {
 
 @Component({
   selector: 'claims-app',
-  imports: [FormsModule, CurrencyPipe, DatePipe, DecimalPipe],
+  imports: [FormsModule, CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet],
   templateUrl: './app.html',
 })
 class ClaimsApp {
@@ -367,10 +367,19 @@ class ClaimsApp {
   }
 
   file() {
+    if (this.evidenceError()) return;
     return this.run(async () => {
-      const claim = await this.api<Detail>('/claims', this.draft);
+      let body: object = this.draft;
+      if (this.evidenceFile) {
+        const form = new FormData();
+        form.set('claim', new Blob([JSON.stringify(this.draft)], { type: 'application/json' }));
+        form.set('evidence', this.evidenceFile);
+        body = form;
+      }
+      const claim = await this.api<Detail>('/claims', body);
       this.selected.set(claim);
       this.creating.set(false);
+      this.cancelAction();
       this.notice.set('Your claim was submitted.');
       await this.reload();
     });

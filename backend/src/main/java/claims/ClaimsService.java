@@ -64,8 +64,13 @@ class ClaimsService {
 
     @Transactional
     ClaimViews.Detail file(String claimant, Claim.Type type, LocalDate date, String description,
-                           String currency, BigDecimal estimate) {
-        return claimantDetail(claims.save(new Claim(claimant, type, date, description.strip(), currency, estimate)));
+                           String currency, BigDecimal estimate, MultipartFile attachment) {
+        Claim claim = claims.save(new Claim(claimant, type, date, description.strip(), currency, estimate));
+        if (attachment != null) {
+            claims.flush();
+            claim.history.getFirst().evidenceId = evidence.store(claim.id, attachment);
+        }
+        return claimantDetail(claim);
     }
 
     @Transactional

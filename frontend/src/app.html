@@ -1,3 +1,17 @@
+<ng-template #evidencePicker>
+  <div class="evidence-field">
+    <label>Attach evidence (optional)
+      <input #evidenceInput type="file" accept=".pdf,.png,.jpg,.jpeg"
+             aria-describedby="evidence-help" [attr.aria-invalid]="evidenceError() ? 'true' : null"
+             [disabled]="busy()" (change)="selectEvidence(evidenceInput)">
+    </label>
+    <p id="evidence-help" class="muted">One PDF, PNG or JPEG file up to 5 MB.</p>
+    @if (evidenceError()) { <p class="evidence-error" role="alert">{{ evidenceError() }}</p> }
+    @if (evidenceFile || evidenceError()) {
+      <button type="button" class="text-button" [disabled]="busy()" (click)="clearEvidence(evidenceInput)">Clear attachment</button>
+    }
+  </div>
+</ng-template>
 @if (!user()) {
   <main class="auth-layout" [attr.aria-busy]="busy()">
     <div class="auth-brand" aria-hidden="true">
@@ -340,9 +354,10 @@
             <label>What happened?
               <textarea name="description" [(ngModel)]="draft.description" rows="4" maxlength="2000" required></textarea>
             </label>
+            <ng-container *ngTemplateOutlet="evidencePicker"></ng-container>
             <div class="button-row">
-              <button type="submit" [disabled]="claimForm.invalid || busy()">Submit claim</button>
-              <button type="button" class="outline" (click)="creating.set(false)" [disabled]="busy()">Cancel</button>
+              <button type="submit" [disabled]="claimForm.invalid || busy() || !!evidenceError()">Submit claim</button>
+              <button type="button" class="outline" (click)="showMyClaims()" [disabled]="busy()">Cancel</button>
             </div>
           </form>
         </section>
@@ -398,18 +413,7 @@
                 <textarea name="note" [(ngModel)]="note" rows="3" maxlength="2000" required></textarea>
               </label>
               @if (action() === 'respond') {
-                <div class="evidence-field">
-                  <label>Attach evidence (optional)
-                    <input #evidenceInput type="file" accept=".pdf,.png,.jpg,.jpeg"
-                           aria-describedby="evidence-help" [attr.aria-invalid]="evidenceError() ? 'true' : null"
-                           [disabled]="busy()" (change)="selectEvidence(evidenceInput)">
-                  </label>
-                  <p id="evidence-help" class="muted">One PDF, PNG or JPEG file up to 5 MB.</p>
-                  @if (evidenceError()) { <p class="evidence-error" role="alert">{{ evidenceError() }}</p> }
-                  @if (evidenceFile || evidenceError()) {
-                    <button type="button" class="text-button" [disabled]="busy()" (click)="clearEvidence(evidenceInput)">Clear attachment</button>
-                  }
-                </div>
+                <ng-container *ngTemplateOutlet="evidencePicker"></ng-container>
               }
               <div class="button-row">
                 <button type="submit" [disabled]="actionForm.invalid || busy() || !!evidenceError()">

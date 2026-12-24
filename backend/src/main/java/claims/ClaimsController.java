@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -86,10 +87,20 @@ class ClaimsController {
         return claims.detail(id, user);
     }
 
-    @PostMapping("/claims")
+    @PostMapping(path = "/claims", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ClaimViews.Detail> file(@Valid @RequestBody NewClaim request, Authentication user) {
+        return fileClaim(request, null, user);
+    }
+
+    @PostMapping(path = "/claims", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ResponseEntity<ClaimViews.Detail> fileWithEvidence(@Valid @RequestPart("claim") NewClaim request,
+                                                        @RequestPart("evidence") MultipartFile evidence, Authentication user) {
+        return fileClaim(request, evidence, user);
+    }
+
+    private ResponseEntity<ClaimViews.Detail> fileClaim(NewClaim request, MultipartFile evidence, Authentication user) {
         var claim = claims.file(user.getName(), request.type(), request.incidentDate(),
-                request.description(), request.currency(), request.estimatedLoss());
+                request.description(), request.currency(), request.estimatedLoss(), evidence);
         return ResponseEntity.created(URI.create("/api/claims/" + claim.id())).body(claim);
     }
 

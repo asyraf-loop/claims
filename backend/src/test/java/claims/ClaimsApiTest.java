@@ -65,6 +65,35 @@ class ClaimsApiTest {
     }
 
     @Test
+    void claimantCanAttachEvidenceAtFilingAndAnInvalidFileRollsBackCreation() throws Exception {
+        var owner = login("evidence-owner");
+        byte[] payload = """
+                {"type":"MOTOR","incidentDate":"2025-01-02","description":"Evidence at filing",
+                 "currency":"MYR","estimatedLoss":250}
+                """.getBytes(US_ASCII);
+        var claim = new MockMultipartFile("claim", "", "application/json", payload);
+        var before = mvc.perform(get("/api/claims").session(owner.session())).andReturn();
+        int count = json.readTree(before.getResponse().getContentAsString()).size();
+        var bad = new MockMultipartFile("evidence", "notes.pdf", "application/pdf", "plain notes".getBytes(US_ASCII));
+        mvc.perform(multipart("/api/claims").file(claim).file(bad).session(owner.session())
+                        .header("X-CSRF-TOKEN", owner.csrf()))
+                .andExpect(status().isUnsupportedMediaType());
+        mvc.perform(get("/api/claims").session(owner.session())).andExpect(jsonPath("$.length()").value(count));
+
+        byte[] pdf = "%PDF-1.7\n%%EOF\n".getBytes(US_ASCII);
+        var file = new MockMultipartFile("evidence", "photos.pdf", "application/pdf", pdf);
+        var saved = mvc.perform(multipart("/api/claims").file(claim).file(file).session(owner.session())
+                        .header("X-CSRF-TOKEN", owner.csrf()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.history[0].evidence.fileName").value("photos.pdf"))
+                .andReturn();
+        var body = json.readTree(saved.getResponse().getContentAsString());
+        mvc.perform(get("/api/claims/" + body.get("id").asText() + "/evidence/"
+                        + body.at("/history/0/evidence/id").asText()).session(owner.session()))
+                .andExpect(status().isOk()).andExpect(content().bytes(pdf));
+    }
+
+    @Test
     void teamPerformanceReportsMilestonesAndCurrentAgeForTheFilingCohort() throws Exception {
         var claimant = login("evidence-owner");
         var staff = login("queue-officer");
