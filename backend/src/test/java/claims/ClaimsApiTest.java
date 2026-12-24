@@ -67,6 +67,35 @@ class ClaimsApiTest {
     }
 
     @Test
+    void linkedPolicyAppliesDatesOwnershipLimitAndDeductible() throws Exception {
+        var admin = login("staff-admin-test");
+        var officer = login("queue-officer");
+        var owner = login("evidence-owner");
+        var other = login("claimant2");
+        String policy = """
+                {"number":"MOTOR-123","claimantEmail":"evidence-owner@fixture.example","type":"MOTOR",
+                 "startsOn":"2025-01-01","endsOn":"2025-12-31","currency":"MYR","limit":600,"deductible":100}
+                """;
+        command(officer, "/api/admin/policies", policy).andExpect(status().isForbidden());
+        command(admin, "/api/admin/policies", policy).andExpect(status().isCreated());
+        String payload = """
+                {"type":"MOTOR","incidentDate":"%s","description":"Linked policy claim",
+                 "currency":"MYR","estimatedLoss":800,"policyNumber":"MOTOR-123"}
+                """;
+        command(other, "/api/claims", payload.formatted("2025-01-01")).andExpect(status().isNotFound());
+        command(owner, "/api/claims", payload.formatted("2024-12-31")).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.coverage.maximumPayable").value(0));
+        var result = command(owner, "/api/claims", payload.formatted("2025-01-01")).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.coverage.maximumPayable").value(600)).andReturn();
+        String id = json.readTree(result.getResponse().getContentAsString()).get("id").asText();
+        command(officer, "/api/staff/claims/" + id + "/assign", "{}").andExpect(status().isOk());
+        command(officer, "/api/staff/claims/" + id + "/decision",
+                "{\"outcome\":\"SETTLE\",\"approvedAmount\":650,\"note\":\"Reviewed.\"}").andExpect(status().isBadRequest());
+        command(officer, "/api/staff/claims/" + id + "/decision",
+                "{\"outcome\":\"SETTLE\",\"approvedAmount\":600,\"note\":\"Reviewed.\"}").andExpect(status().isOk());
+    }
+
+    @Test
     void staffAdminCanInviteOrganizeAndDeactivateOfficersAndReassignOpenClaims() throws Exception {
         var admin = login("staff-admin-test");
         var ordinaryOfficer = login("officer2");

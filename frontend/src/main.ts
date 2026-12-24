@@ -24,7 +24,9 @@ type Evidence = { id: string; fileName: string; sizeBytes: number };
 type HistoryEntry = {
   occurredAt: string; eventType: string; actor: string; note: string | null; evidence: Evidence | null;
 };
-type Detail = Claim & { history: HistoryEntry[]; reassignmentAvailable: boolean };
+type Coverage = { policyNumber: string; currency: string; limit: number; deductible: number; maximumPayable: number; finding: string };
+type Detail = Claim & { history: HistoryEntry[]; reassignmentAvailable: boolean; coverage: Coverage | null };
+type Policy = { number: string; type: ClaimType; startsOn: string; endsOn: string; currency: string };
 type Summary = {
   byStatus: Record<Status, number>;
   openWorkload: { officer: string | null; label: string | null; total: number }[];
@@ -40,7 +42,7 @@ type Chart = {
 };
 type ChartFilter = { currency: string; from: string; through: string };
 type AuthMode = 'login' | 'register' | 'reset';
-type OfficerView = 'overview' | 'needs-action' | 'queue' | 'dashboard' | 'performance' | 'staff';
+type OfficerView = 'overview' | 'needs-action' | 'queue' | 'dashboard' | 'performance' | 'staff' | 'policies';
 type ActionItem = Pick<Claim, 'id' | 'type' | 'incidentDate' | 'description'> & { waitingSince: string };
 type Performance = {
   filed: number; assigned: number; decided: number; averageAssignmentHours: number | null;
@@ -76,7 +78,7 @@ class ClaimsApp {
   readonly officerView = signal<OfficerView>('overview');
   readonly officerTitles: Record<OfficerView, string> = {
     overview: 'Officer overview', 'needs-action': 'Needs my action', queue: 'Claims queue', dashboard: 'Claim amounts',
-    performance: 'Team performance', staff: 'Staff administration',
+    performance: 'Team performance', staff: 'Staff administration', policies: 'Policy management',
   };
   readonly notifications = signal<ClaimNotification[]>([]);
   readonly showingNotifications = signal(false);
@@ -86,6 +88,8 @@ class ClaimsApp {
       void this.loadNotifications().catch(() => {});
     }
   }, 30000);
+  readonly policies = signal<Policy[]>([]);
+  policyDraft = this.emptyPolicy();
   readonly staff = signal<StaffOfficer[]>([]);
   readonly activation = signal<{ email: string; code: string } | null>(null);
   inviteEmail = '';
@@ -222,6 +226,8 @@ class ClaimsApp {
     this.actionQueue.set(null);
     this.notifications.set([]);
     this.staff.set([]);
+    this.policies.set([]);
+    this.policyDraft = this.emptyPolicy();
     this.activation.set(null);
     this.inviteEmail = this.inviteTeam = this.transferOfficer = '';
     this.teamEdits = {};
@@ -298,6 +304,23 @@ class ClaimsApp {
     const accountId = this.user()?.accountId;
     const items = await this.api<ClaimNotification[]>('/notifications');
     if (this.user()?.accountId === accountId && request === this.notificationRequest) this.notifications.set(items);
+  }
+
+  showPolicies() {
+    this.officerView.set('policies');
+  }
+
+  createPolicy() {
+    return this.run(async () => {
+      const policy = await this.api<Policy>('/admin/policies', this.policyDraft);
+      this.notice.set('Policy ' + policy.number + ' created.');
+      this.policyDraft = this.emptyPolicy();
+    });
+  }
+
+  private emptyPolicy() {
+    return { number: '', claimantEmail: '', type: 'MOTOR', startsOn: '', endsOn: '', currency: 'MYR',
+      limit: null as number | null, deductible: 0 };
   }
 
   showStaff() {
@@ -524,6 +547,7 @@ class ClaimsApp {
       if (this.user()?.staffAdmin) await this.loadStaff();
     } else {
       await this.loadNotifications();
+      this.policies.set(await this.api<Policy[]>('/policies'));
     }
   }
 
@@ -584,9 +608,9 @@ class ClaimsApp {
   }
 
   private emptyDraft(): {
-    type: ClaimType; incidentDate: string; description: string; currency: string; estimatedLoss: number | null;
+    type: ClaimType; incidentDate: string; description: string; currency: string; estimatedLoss: number | null; policyNumber: string;
   } {
-    return { type: 'MOTOR', incidentDate: '', description: '', currency: 'MYR', estimatedLoss: null };
+    return { type: 'MOTOR', incidentDate: '', description: '', currency: 'MYR', estimatedLoss: null, policyNumber: '' };
   }
 }
 

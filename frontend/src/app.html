@@ -92,6 +92,8 @@
           @if (account.staffAdmin) {
             <button type="button" (click)="showStaff()" [disabled]="busy()"
                     [attr.aria-current]="officerView() === 'staff' ? 'page' : null">Staff administration</button>
+            <button type="button" (click)="showPolicies()" [disabled]="busy()"
+                    [attr.aria-current]="officerView() === 'policies' ? 'page' : null">Policy management</button>
           }
         } @else {
           <button type="button" (click)="showMyClaims()" [disabled]="busy()"
@@ -167,6 +169,29 @@
             </li>
           } @empty { <li class="empty-state muted">No notifications yet.</li> }
         </ul>
+      </section>
+    } @else if (account.staffAdmin && officerView() === 'policies') {
+      <section class="panel chart">
+        <h2>Add a claimant policy</h2>
+        <form #policyForm="ngForm" (ngSubmit)="createPolicy()">
+          <div class="fields">
+            <label>Policy number <input name="number" [(ngModel)]="policyDraft.number" pattern="[A-Za-z0-9\-]{3,32}" required></label>
+            <label>Claimant email <input name="claimantEmail" [(ngModel)]="policyDraft.claimantEmail" type="email" email required></label>
+            <label>Claim type
+              <select name="type" [(ngModel)]="policyDraft.type"><option value="MOTOR">Motor</option><option value="PROPERTY">Property</option></select>
+            </label>
+            <label>Currency
+              <select name="currency" [(ngModel)]="policyDraft.currency">
+                @for (code of currencies; track code) { <option [value]="code">{{ code }}</option> }
+              </select>
+            </label>
+            <label>Coverage starts <input name="startsOn" type="date" [(ngModel)]="policyDraft.startsOn" required></label>
+            <label>Coverage ends <input name="endsOn" type="date" [(ngModel)]="policyDraft.endsOn" required></label>
+            <label>Coverage limit <input name="limit" type="number" [(ngModel)]="policyDraft.limit" min=".01" step=".01" required></label>
+            <label>Deductible <input name="deductible" type="number" [(ngModel)]="policyDraft.deductible" min="0" step=".01" required></label>
+          </div>
+          <div class="button-row"><button type="submit" [disabled]="policyForm.invalid || busy()">Save policy</button></div>
+        </form>
       </section>
     } @else if (account.staffAdmin && officerView() === 'staff') {
       <div class="action-groups">
@@ -393,6 +418,16 @@
             <label>What happened?
               <textarea name="description" [(ngModel)]="draft.description" rows="4" maxlength="2000" required></textarea>
             </label>
+            @if (policies().length) {
+              <label>Policy
+                <select name="policyNumber" [(ngModel)]="draft.policyNumber">
+                  <option value="">File without linking a policy</option>
+                  @for (policy of policies(); track policy.number) {
+                    <option [value]="policy.number">{{ policy.number }} · {{ labels[policy.type] }}</option>
+                  }
+                </select>
+              </label>
+            }
             <ng-container *ngTemplateOutlet="evidencePicker"></ng-container>
             <div class="button-row">
               <button type="submit" [disabled]="claimForm.invalid || busy() || !!evidenceError()">Submit claim</button>
@@ -416,6 +451,15 @@
             }
           </dl>
           <p class="claim-text">{{ claim.description }}</p>
+          @if (claim.coverage; as coverage) {
+            <h3>Policy coverage</h3>
+            <p class="muted">{{ coverage.policyNumber }} · {{ coverage.finding }}</p>
+            <dl class="claim-facts chart-facts">
+              <div><dt>Coverage limit</dt><dd>{{ coverage.limit | currency:coverage.currency:'code' }}</dd></div>
+              <div><dt>Deductible</dt><dd>{{ coverage.deductible | currency:coverage.currency:'code' }}</dd></div>
+              <div><dt>Maximum payable</dt><dd>{{ coverage.maximumPayable | currency:coverage.currency:'code' }}</dd></div>
+            </dl>
+          }
 
           @if (!action()) {
             <div class="button-row">

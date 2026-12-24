@@ -28,12 +28,14 @@ class ClaimsService {
     private final Accounts accounts;
     private final ClaimEvidence evidence;
     private final Notifications notifications;
+    private final PolicyBook policies;
 
-    ClaimsService(ClaimRepository claims, Accounts accounts, ClaimEvidence evidence, Notifications notifications) {
+    ClaimsService(ClaimRepository claims, Accounts accounts, ClaimEvidence evidence, Notifications notifications, PolicyBook policies) {
         this.claims = claims;
         this.accounts = accounts;
         this.evidence = evidence;
         this.notifications = notifications;
+        this.policies = policies;
     }
 
     static boolean isOfficer(Authentication user) {
@@ -64,8 +66,10 @@ class ClaimsService {
 
     @Transactional
     ClaimViews.Detail file(String claimant, Claim.Type type, LocalDate date, String description,
-                           String currency, BigDecimal estimate, MultipartFile attachment) {
-        Claim claim = claims.save(new Claim(claimant, type, date, description.strip(), currency, estimate));
+                           String currency, BigDecimal estimate, String policyNumber, MultipartFile attachment) {
+        Claim claim = new Claim(claimant, type, date, description.strip(), currency, estimate);
+        policies.apply(claim, policyNumber);
+        claim = claims.save(claim);
         if (attachment != null) {
             claims.flush();
             claim.history.getFirst().evidenceId = evidence.store(claim.id, attachment);
@@ -148,11 +152,11 @@ class ClaimsService {
 
     private ClaimViews.Detail staffDetail(Claim claim, Map<String, String> officers) {
         return ClaimViews.Detail.from(claim, label(claim.officer, officers), inactiveAssignment(claim, officers),
-                accounts.officers(true), true, evidence.metadata(claim.id));
+                accounts.officers(true), true, evidence.metadata(claim.id), policies.coverage(claim));
     }
 
     private ClaimViews.Detail claimantDetail(Claim claim) {
-        return ClaimViews.Detail.from(claim, publicLabel(claim), false, Map.of(), false, evidence.metadata(claim.id));
+        return ClaimViews.Detail.from(claim, publicLabel(claim), false, Map.of(), false, evidence.metadata(claim.id), policies.coverage(claim));
     }
 
     private static String publicLabel(Claim claim) {

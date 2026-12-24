@@ -62,7 +62,7 @@ class ClaimsController {
             @NotNull @PastOrPresent LocalDate incidentDate,
             @NotBlank @Size(max = 2000) String description,
             @NotBlank @Pattern(regexp = SUPPORTED_CURRENCIES) String currency,
-            @NotNull @Positive @Digits(integer = 12, fraction = 2) BigDecimal estimatedLoss) {}
+            @NotNull @Positive @Digits(integer = 12, fraction = 2) BigDecimal estimatedLoss, @Size(max = 32) String policyNumber) {}
     record Note(@NotBlank @Size(max = 2000) String note) {}
     record EvidenceResponse(@NotBlank @Size(max = 2000) String note, @NotNull MultipartFile evidence) {}
     enum Outcome { SETTLE, REJECT }
@@ -101,7 +101,7 @@ class ClaimsController {
 
     private ResponseEntity<ClaimViews.Detail> fileClaim(NewClaim request, MultipartFile evidence, Authentication user) {
         var claim = claims.file(user.getName(), request.type(), request.incidentDate(),
-                request.description(), request.currency(), request.estimatedLoss(), evidence);
+                request.description(), request.currency(), request.estimatedLoss(), request.policyNumber(), evidence);
         return ResponseEntity.created(URI.create("/api/claims/" + claim.id())).body(claim);
     }
 

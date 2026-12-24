@@ -40,6 +40,9 @@ public class Claim {
     String currency;
     BigDecimal estimatedLoss;
     BigDecimal approvedAmount;
+    UUID policyId;
+    String coverageFinding;
+    BigDecimal maximumPayable;
     @Enumerated(EnumType.STRING) Status status;
     Instant updatedAt;
 
@@ -108,6 +111,9 @@ public class Claim {
         if (settle != (amount != null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "A settlement requires an approved amount. Rejections cannot include one.");
+        }
+        if (settle && maximumPayable != null && amount.compareTo(maximumPayable) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The approved amount exceeds the policy assessment.");
         }
         approvedAmount = amount;
         status = settle ? Status.SETTLED : Status.REJECTED;

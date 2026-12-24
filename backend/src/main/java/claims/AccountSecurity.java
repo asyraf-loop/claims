@@ -29,7 +29,7 @@ class AccountSecurity {
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/reset-password").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("STAFF_ADMIN")
                         .requestMatchers("/api/staff/**").hasRole("OFFICER")
-                        .requestMatchers("/api/notifications", "/api/notifications/**").hasRole("CLAIMANT")
+                        .requestMatchers("/api/notifications", "/api/notifications/**", "/api/policies").hasRole("CLAIMANT")
                         .requestMatchers(HttpMethod.POST, "/api/claims", "/api/claims/*/respond").hasRole("CLAIMANT")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
