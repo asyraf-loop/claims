@@ -56,7 +56,7 @@ class ClaimsController {
         this.reporting = reporting;
     }
 
-    record CurrentUser(String accountId, String email, String role, String csrfToken) {}
+    record CurrentUser(String accountId, String email, String role, boolean staffAdmin, String csrfToken) {}
     record NewClaim(
             @NotNull Claim.Type type,
             @NotNull @PastOrPresent LocalDate incidentDate,
@@ -74,7 +74,8 @@ class ClaimsController {
     @GetMapping("/me")
     CurrentUser currentUser(Authentication user, CsrfToken csrf) {
         return new CurrentUser(user.getName(), accounts.emailFor(user.getName()),
-                ClaimsService.isOfficer(user) ? "OFFICER" : "CLAIMANT", csrf.getToken());
+                ClaimsService.isOfficer(user) ? "OFFICER" : "CLAIMANT",
+                user.getAuthorities().stream().anyMatch(role -> role.getAuthority().equals("ROLE_STAFF_ADMIN")), csrf.getToken());
     }
 
     @GetMapping("/claims")

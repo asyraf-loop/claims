@@ -72,6 +72,19 @@ public class Claim {
         record(EventType.ASSIGNED, actor, null);
     }
 
+    void assignByAdmin(String admin, String assignee) {
+        if (status == Status.SUBMITTED) {
+            status = Status.IN_REVIEW;
+        } else if (!canReassign()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only open claims can be reassigned.");
+        }
+        if (Objects.equals(officer, assignee)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim is already assigned to that officer.");
+        }
+        officer = assignee;
+        record(EventType.ASSIGNED, admin, "Assigned by staff administration.");
+    }
+
     boolean canReassign() {
         return officer != null && (status == Status.IN_REVIEW || status == Status.AWAITING_INFORMATION);
     }

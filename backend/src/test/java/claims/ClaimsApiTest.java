@@ -48,6 +48,8 @@ class ClaimsApiTest {
         fixture("retired", "OFFICER", false);
         fixture("evidence-owner", "CLAIMANT", true);
         fixture("queue-officer", "OFFICER", true);
+        fixture("staff-admin-test", "OFFICER", true);
+        accounts.grantStaffAdmin("staff-admin-test" + FIXTURE_DOMAIN);
     }
 
     private void fixture(String name, String role, boolean enabled) {
@@ -62,6 +64,35 @@ class ClaimsApiTest {
     @Test
     void anonymousRequestsCannotReadClaims() throws Exception {
         mvc.perform(get("/api/claims")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void staffAdminCanInviteOrganizeAndDeactivateOfficersAndReassignOpenClaims() throws Exception {
+        var admin = login("staff-admin-test");
+        var ordinaryOfficer = login("officer2");
+        var claimant = login("evidence-owner");
+        mvc.perform(get("/api/admin/officers").session(ordinaryOfficer.session())).andExpect(status().isForbidden());
+        String email = "invitee@fixture.example";
+        var invited = command(admin, "/api/admin/officers", "{\"email\":\"" + email + "\",\"team\":\"Motor\"}")
+                .andExpect(status().isCreated()).andReturn();
+        String code = json.readTree(invited.getResponse().getContentAsString()).get("code").asText();
+        command(anonymousSession(), "/api/auth/reset-password", json.writeValueAsString(java.util.Map.of(
+                "email", email, "password", FIXTURE_PASSWORD, "recoveryCode", code))).andExpect(status().isOk());
+        var loggedIn = passwordLogin(anonymousSession(), email, FIXTURE_PASSWORD)
+                .andExpect(status().isNoContent()).andReturn();
+        var officerSession = (MockHttpSession) loggedIn.getRequest().getSession(false);
+        var profile = mvc.perform(get("/api/me").session(officerSession)).andExpect(status().isOk()).andReturn();
+        String officerId = json.readTree(profile.getResponse().getContentAsString()).get("accountId").asText();
+        command(admin, "/api/admin/officers/" + officerId + "/team", "{\"team\":\"Property\"}")
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/admin/officers").session(admin.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '" + officerId + "')].team").value(org.hamcrest.Matchers.contains("Property")));
+        String id = waitingForInformation(claimant, ordinaryOfficer);
+        command(admin, "/api/admin/claims/" + id + "/assign", "{\"officerId\":\"" + officerId + "\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.officer").value(officerId))
+                .andExpect(jsonPath("$.status").value("AWAITING_INFORMATION"));
+        command(admin, "/api/admin/officers/" + officerId + "/disable", "{}").andExpect(status().isNoContent());
+        mvc.perform(get("/api/me").session(officerSession)).andExpect(status().isUnauthorized());
     }
 
     @Test

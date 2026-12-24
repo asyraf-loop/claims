@@ -4,6 +4,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,6 +19,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -37,11 +39,11 @@ class Accounts implements UserDetailsService {
     @Override
     public AccountUser loadUserByUsername(String email) {
         return jdbc.sql("""
-                select account_id, password_hash, role, credential_version, enabled from claim_accounts
+                select account_id, password_hash, role, credential_version, enabled, staff_admin from claim_accounts
                 where email = :email
                 """).param("email", normalize(email))
                 .query((row, index) -> new AccountUser(row.getString("account_id"), row.getString("password_hash"),
-                        row.getString("role"), row.getLong("credential_version"), row.getBoolean("enabled")))
+                        row.getString("role"), row.getLong("credential_version"), row.getBoolean("enabled"), row.getBoolean("staff_admin")))
                 .optional().orElseThrow(() -> new UsernameNotFoundException("Unknown account"));
     }
 
@@ -52,23 +54,28 @@ class Accounts implements UserDetailsService {
     }
 
     String register(String email, String password) {
-        return createAccount(email, passwords.encode(checkPassword(password)), "CLAIMANT", null);
+        return createAccount(email, passwords.encode(checkPassword(password)), "CLAIMANT", null, null);
     }
 
     String provisionOfficer(String email) {
-        return createAccount(email, passwords.encode(recoveryCode()), "OFFICER", OffsetDateTime.now(ZoneOffset.UTC).plusDays(1));
+        return provisionOfficer(email, null);
     }
 
-    private String createAccount(String email, String passwordHash, String role, OffsetDateTime expiry) {
+    String provisionOfficer(String email, String team) {
+        return createAccount(email, passwords.encode(recoveryCode()), "OFFICER",
+                OffsetDateTime.now(ZoneOffset.UTC).plusDays(1), team);
+    }
+
+    private String createAccount(String email, String passwordHash, String role, OffsetDateTime expiry, String team) {
         String code = recoveryCode();
         try {
             jdbc.sql("""
                     insert into claim_accounts
-                        (account_id, email, password_hash, role, recovery_hash, activation_expires_at)
-                    values (:name, :email, :hash, :role, :recovery, :expiry)
+                        (account_id, email, password_hash, role, recovery_hash, activation_expires_at, team)
+                    values (:name, :email, :hash, :role, :recovery, :expiry, :team)
                     """).param("name", UUID.randomUUID().toString()).param("email", normalize(email))
                     .param("hash", passwordHash).param("role", role).param("recovery", digest(code))
-                    .param("expiry", expiry).update();
+                    .param("expiry", expiry).param("team", cleanTeam(team)).update();
         } catch (DuplicateKeyException duplicate) {
             throw emailInUse();
         }
@@ -83,10 +90,47 @@ class Accounts implements UserDetailsService {
     Map<String, String> officers(boolean includeInactive) {
         return jdbc.sql("""
                 select account_id, coalesce(email, account_id) as label
-                from claim_accounts where role = 'OFFICER' and (enabled = true or :includeInactive = true)
+                from claim_accounts where role = 'OFFICER' and ((enabled = true and activation_expires_at is null) or :includeInactive = true)
                 """).param("includeInactive", includeInactive)
                 .query((row, index) -> Map.entry(row.getString("account_id"), row.getString("label")))
                 .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    record Officer(String id, String email, String team, boolean enabled, boolean staffAdmin, boolean activationPending) {}
+
+    List<Officer> roster() {
+        return jdbc.sql("""
+                select account_id, email, team, enabled, staff_admin, activation_expires_at is not null as pending
+                from claim_accounts where role = 'OFFICER' order by enabled desc, email
+                """).query((row, index) -> new Officer(row.getString("account_id"), row.getString("email"),
+                row.getString("team"), row.getBoolean("enabled"), row.getBoolean("staff_admin"), row.getBoolean("pending"))).list();
+    }
+
+    void grantStaffAdmin(String email) {
+        int count = jdbc.sql("""
+                update claim_accounts set staff_admin = true, credential_version = credential_version + 1
+                where email = :email and role = 'OFFICER' and enabled = true
+                """).param("email", normalize(email)).update();
+        if (count == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Active officer account not found.");
+    }
+
+    void setTeam(String id, String team) {
+        int count = jdbc.sql("update claim_accounts set team = :team where account_id = :id and role = 'OFFICER'")
+                .param("id", id).param("team", cleanTeam(team)).update();
+        if (count == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Officer not found.");
+    }
+
+    void disableOfficer(String id) {
+        int count = jdbc.sql("""
+                update claim_accounts set enabled = false, credential_version = credential_version + 1,
+                    recovery_hash = null, activation_expires_at = null
+                where account_id = :id and role = 'OFFICER' and staff_admin = false and enabled = true
+                """).param("id", id).update();
+        if (count == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "This officer cannot be deactivated.");
+    }
+
+    private static String cleanTeam(String team) {
+        return team == null || team.isBlank() ? null : team.strip();
     }
 
     String reset(String email, String oldCode, String newPassword) {
@@ -143,9 +187,10 @@ class Accounts implements UserDetailsService {
     static final class AccountUser extends User {
         private final long credentialVersion;
 
-        AccountUser(String name, String password, String role, long credentialVersion, boolean enabled) {
-            super(name, password, enabled, true, true, true,
-                    User.withUsername(name).password(password).roles(role).build().getAuthorities());
+        AccountUser(String name, String password, String role, long credentialVersion, boolean enabled, boolean staffAdmin) {
+            super(name, password, enabled, true, true, true, staffAdmin
+                    ? AuthorityUtils.createAuthorityList("ROLE_" + role, "ROLE_STAFF_ADMIN")
+                    : AuthorityUtils.createAuthorityList("ROLE_" + role));
             this.credentialVersion = credentialVersion;
         }
     }

@@ -216,3 +216,6 @@ textarea { resize: vertical; }
   .chart-filters, .fields, .list-filters { grid-template-columns: 1fr; }
 }
 .menu-count { display: inline-block; margin-left: .2rem; padding: .12rem .35rem; border-radius: 10px; background: #46689a; color: white; font-size: .7rem; }
+.staff-row { display: flex; flex-wrap: wrap; gap: .7rem; align-items: end; padding: .7rem 0; border-bottom: 1px solid var(--border); }
+.staff-row > .row-incident { flex: 1 1 13rem; overflow-wrap: anywhere; }
+.staff-row > label { flex: 1 1 10rem; }

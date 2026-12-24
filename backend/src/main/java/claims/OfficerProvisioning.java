@@ -25,6 +25,10 @@ class OfficerProvisioning {
     @Bean
     ApplicationRunner provisionOfficer(Accounts accounts, Validator validator, TransactionTemplate transaction) {
         return args -> {
+            if (args.containsOption("grant-staff-admin")) {
+                accounts.grantStaffAdmin(option(args.getOptionValues("grant-staff-admin"), "grant-staff-admin"));
+                return;
+            }
             var email = new OfficerEmail(option(args.getOptionValues("officer-email"), "officer-email"));
             if (!validator.validate(email).isEmpty()) {
                 throw new IllegalArgumentException("Supply a valid officer email address.");

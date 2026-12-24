@@ -89,6 +89,10 @@
                   [attr.aria-current]="officerView() === 'dashboard' ? 'page' : null">Claim amounts</button>
           <button type="button" (click)="showPerformance()" [disabled]="busy()"
                   [attr.aria-current]="officerView() === 'performance' ? 'page' : null">Team performance</button>
+          @if (account.staffAdmin) {
+            <button type="button" (click)="showStaff()" [disabled]="busy()"
+                    [attr.aria-current]="officerView() === 'staff' ? 'page' : null">Staff administration</button>
+          }
         } @else {
           <button type="button" (click)="showMyClaims()" [disabled]="busy()"
                   [attr.aria-current]="!creating() && !showingNotifications() ? 'page' : null">My claims</button>
@@ -164,6 +168,41 @@
           } @empty { <li class="empty-state muted">No notifications yet.</li> }
         </ul>
       </section>
+    } @else if (account.staffAdmin && officerView() === 'staff') {
+      <div class="action-groups">
+        <section class="panel chart">
+          <h2>Invite an officer</h2>
+          <form class="chart-filters" #invite="ngForm" (ngSubmit)="inviteOfficer()">
+            <label>Officer email <input name="email" type="email" [(ngModel)]="inviteEmail" email required maxlength="254"></label>
+            <label>Team <input name="team" [(ngModel)]="inviteTeam" maxlength="64"></label>
+            <button type="submit" [disabled]="invite.invalid || busy()">Create invitation</button>
+          </form>
+          @if (activation(); as invite) {
+            <div class="action-form">
+              <p>Give this code to {{ invite.email }} privately. It expires in 24 hours.</p>
+              <label>Activation code <input [value]="invite.code" autocomplete="off" readonly></label>
+              <button type="button" class="outline" (click)="activation.set(null)">Hide code</button>
+            </div>
+          }
+        </section>
+        <section class="panel chart">
+          <h2>Officer roster</h2>
+          @for (officer of staff(); track officer.id) {
+            <form class="staff-row" (ngSubmit)="saveTeam(officer)">
+              <span class="row-incident">
+                <strong>{{ officer.email || 'Former account' }}</strong>
+                <span class="muted">{{ officer.enabled ? (officer.activationPending ? 'Activation pending' : 'Active') : 'Inactive' }}
+                  @if (officer.staffAdmin) { · Staff administrator }</span>
+              </span>
+              <label>Team <input [name]="'team-' + officer.id" [(ngModel)]="teamEdits[officer.id]" maxlength="64"></label>
+              <button class="outline" type="submit" [disabled]="busy()">Save team</button>
+              @if (officer.enabled && !officer.staffAdmin) {
+                <button class="outline" type="button" (click)="disableOfficer(officer)" [disabled]="busy()">Deactivate</button>
+              }
+            </form>
+          }
+        </section>
+      </div>
     } @else if (isOfficer() && officerView() === 'performance') {
       <section class="panel chart">
         <h2>Filing date range (UTC)</h2>
@@ -424,6 +463,21 @@
             </form>
           }
 
+          @if (account.staffAdmin && claim.status !== 'SETTLED' && claim.status !== 'REJECTED' && !action()) {
+            <form class="action-form staff-row" (ngSubmit)="reassignClaim(claim)">
+              <label>Assign to officer
+                <select name="transferOfficer" [(ngModel)]="transferOfficer">
+                  <option value="">Select an officer</option>
+                  @for (officer of staff(); track officer.id) {
+                    @if (officer.enabled && !officer.activationPending && officer.id !== claim.officer) {
+                      <option [value]="officer.id">{{ officer.email }}{{ officer.team ? ' · ' + officer.team : '' }}</option>
+                    }
+                  }
+                </select>
+              </label>
+              <button type="submit" class="outline" [disabled]="busy() || !transferOfficer">Update assignment</button>
+            </form>
+          }
           <h3>Claim history</h3>
           <ol class="history">
             @for (event of claim.history; track $index) {

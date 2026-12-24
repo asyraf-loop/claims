@@ -6,7 +6,7 @@ import { bootstrapApplication } from '@angular/platform-browser';
 type Status = 'SUBMITTED' | 'IN_REVIEW' | 'AWAITING_INFORMATION' | 'SETTLED' | 'REJECTED';
 type ClaimType = 'MOTOR' | 'PROPERTY';
 type Outcome = 'SETTLE' | 'REJECT';
-type User = { accountId: string; email: string; role: 'CLAIMANT' | 'OFFICER'; csrfToken: string };
+type User = { accountId: string; email: string; role: 'CLAIMANT' | 'OFFICER'; staffAdmin: boolean; csrfToken: string };
 type Claim = {
   id: string;
   type: ClaimType;
@@ -40,11 +40,14 @@ type Chart = {
 };
 type ChartFilter = { currency: string; from: string; through: string };
 type AuthMode = 'login' | 'register' | 'reset';
-type OfficerView = 'overview' | 'needs-action' | 'queue' | 'dashboard' | 'performance';
+type OfficerView = 'overview' | 'needs-action' | 'queue' | 'dashboard' | 'performance' | 'staff';
 type ActionItem = Pick<Claim, 'id' | 'type' | 'incidentDate' | 'description'> & { waitingSince: string };
 type Performance = {
   filed: number; assigned: number; decided: number; averageAssignmentHours: number | null;
   averageDecisionHours: number | null; underTwoDays: number; twoToSixDays: number; sevenDaysOrMore: number;
+};
+type StaffOfficer = {
+  id: string; email: string; team: string | null; enabled: boolean; staffAdmin: boolean; activationPending: boolean;
 };
 type ClaimNotification = {
   id: string; claimId: string; eventType: 'INFORMATION_REQUESTED' | 'SETTLED' | 'REJECTED'; createdAt: string; read: boolean;
@@ -73,7 +76,7 @@ class ClaimsApp {
   readonly officerView = signal<OfficerView>('overview');
   readonly officerTitles: Record<OfficerView, string> = {
     overview: 'Officer overview', 'needs-action': 'Needs my action', queue: 'Claims queue', dashboard: 'Claim amounts',
-    performance: 'Team performance',
+    performance: 'Team performance', staff: 'Staff administration',
   };
   readonly notifications = signal<ClaimNotification[]>([]);
   readonly showingNotifications = signal(false);
@@ -83,6 +86,12 @@ class ClaimsApp {
       void this.loadNotifications().catch(() => {});
     }
   }, 30000);
+  readonly staff = signal<StaffOfficer[]>([]);
+  readonly activation = signal<{ email: string; code: string } | null>(null);
+  inviteEmail = '';
+  inviteTeam = '';
+  teamEdits: Record<string, string> = {};
+  transferOfficer = '';
   readonly performance = signal<Performance | null>(null);
   performanceFrom = '';
   performanceThrough = '';
@@ -212,6 +221,10 @@ class ClaimsApp {
     this.chart.set(null);
     this.actionQueue.set(null);
     this.notifications.set([]);
+    this.staff.set([]);
+    this.activation.set(null);
+    this.inviteEmail = this.inviteTeam = this.transferOfficer = '';
+    this.teamEdits = {};
     this.performance.set(null);
     this.performanceFrom = this.performanceThrough = '';
     this.showingNotifications.set(false);
@@ -244,6 +257,7 @@ class ClaimsApp {
 
   open(id: string, focusReply = false) {
     return this.run(async () => {
+      this.transferOfficer = '';
       const claim = await this.api<Detail>('/claims/' + id);
       this.showingNotifications.set(false);
       this.selected.set(claim);
@@ -284,6 +298,50 @@ class ClaimsApp {
     const accountId = this.user()?.accountId;
     const items = await this.api<ClaimNotification[]>('/notifications');
     if (this.user()?.accountId === accountId && request === this.notificationRequest) this.notifications.set(items);
+  }
+
+  showStaff() {
+    return this.run(async () => {
+      await this.loadStaff();
+      this.officerView.set('staff');
+    });
+  }
+
+  inviteOfficer() {
+    return this.run(async () => {
+      this.activation.set(await this.api<{ email: string; code: string }>('/admin/officers',
+        { email: this.inviteEmail.trim(), team: this.inviteTeam.trim() }));
+      this.inviteEmail = this.inviteTeam = '';
+      await this.loadStaff();
+    });
+  }
+
+  saveTeam(officer: StaffOfficer) {
+    return this.run(async () => {
+      await this.api<void>('/admin/officers/' + officer.id + '/team', { team: this.teamEdits[officer.id] ?? '' });
+      this.notice.set('Officer team saved.');
+      await this.loadStaff();
+    });
+  }
+
+  disableOfficer(officer: StaffOfficer) {
+    if (!window.confirm('Deactivate ' + officer.email + '? Existing sessions will end.')) return;
+    return this.run(async () => {
+      await this.api<void>('/admin/officers/' + officer.id + '/disable', {});
+      this.notice.set('Officer deactivated.');
+      await this.loadStaff();
+    });
+  }
+
+  reassignClaim(claim: Claim) {
+    if (!this.transferOfficer) return;
+    return this.update('/admin/claims/' + claim.id + '/assign', { officerId: this.transferOfficer }, 'Assignment updated.');
+  }
+
+  private async loadStaff() {
+    const staff = await this.api<StaffOfficer[]>('/admin/officers');
+    this.teamEdits = Object.fromEntries(staff.map(officer => [officer.id, officer.team ?? '']));
+    this.staff.set(staff);
   }
 
   showPerformance() {
@@ -463,6 +521,7 @@ class ClaimsApp {
     this.claims.set(await this.api<Claim[]>('/claims'));
     if (this.isOfficer()) {
       this.summary.set(await this.api<Summary>('/staff/summary'));
+      if (this.user()?.staffAdmin) await this.loadStaff();
     } else {
       await this.loadNotifications();
     }

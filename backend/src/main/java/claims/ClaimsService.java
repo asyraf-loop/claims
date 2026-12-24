@@ -82,6 +82,17 @@ class ClaimsService {
     }
 
     @Transactional
+    ClaimViews.Detail reassign(UUID id, String admin, String officer) {
+        Claim claim = find(id);
+        var available = accounts.officers(false);
+        if (!available.containsKey(officer)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an active officer.");
+        }
+        claim.assignByAdmin(admin, officer);
+        return staffDetail(claim, available);
+    }
+
+    @Transactional
     ClaimViews.Detail requestInformation(UUID id, String officer, String note) {
         Claim claim = find(id);
         claim.requestInformation(officer, note.strip());
