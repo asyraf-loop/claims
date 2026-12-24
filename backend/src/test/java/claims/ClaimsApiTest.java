@@ -65,6 +65,34 @@ class ClaimsApiTest {
     }
 
     @Test
+    void teamPerformanceReportsMilestonesAndCurrentAgeForTheFilingCohort() throws Exception {
+        var claimant = login("evidence-owner");
+        var staff = login("queue-officer");
+        String closed = waitingForInformation(claimant, staff);
+        command(claimant, "/api/claims/" + closed + "/respond", "{\"note\":\"Details.\"}").andExpect(status().isOk());
+        command(staff, "/api/staff/claims/" + closed + "/decision",
+                "{\"outcome\":\"REJECT\",\"note\":\"Outside coverage.\"}").andExpect(status().isOk());
+        String open = fileClaim(claimant, "MYR", "400");
+        var filed = java.time.OffsetDateTime.parse("2024-10-15T00:00:00Z");
+        for (String id : java.util.List.of(open, closed)) {
+            jdbc.sql("update claim_history set occurred_at = :filed where claim_id = :id and entry_index = 0")
+                    .param("filed", filed).param("id", java.util.UUID.fromString(id)).update();
+        }
+        jdbc.sql("""
+                update claim_history set occurred_at = case when event_type = 'ASSIGNED' then :assignment else :decision end
+                where claim_id = :claim and event_type in ('ASSIGNED', 'REJECTED')
+                """).param("assignment", filed.plusHours(2)).param("decision", filed.plusHours(25))
+                .param("claim", java.util.UUID.fromString(closed)).update();
+        String route = "/api/staff/performance?from=2024-10-15&through=2024-10-15";
+        mvc.perform(get(route).session(claimant.session())).andExpect(status().isForbidden());
+        mvc.perform(get(route).session(staff.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.filed").value(2))
+                .andExpect(jsonPath("$.averageAssignmentHours").value(2))
+                .andExpect(jsonPath("$.averageDecisionHours").value(25))
+                .andExpect(jsonPath("$.sevenDaysOrMore").value(1));
+    }
+
+    @Test
     void notificationBelongsToTheClaimantAndReadIsIdempotent() throws Exception {
         var owner = login("evidence-owner");
         var staff = login("queue-officer");

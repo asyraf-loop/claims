@@ -47,10 +47,12 @@ class ClaimsController {
     private static final String SUPPORTED_CURRENCIES = "MYR|SGD|HKD|AUD|THB|IDR";
     private final ClaimsService claims;
     private final Accounts accounts;
+    private final TeamReporting reporting;
 
-    ClaimsController(ClaimsService claims, Accounts accounts) {
+    ClaimsController(ClaimsService claims, Accounts accounts, TeamReporting reporting) {
         this.claims = claims;
         this.accounts = accounts;
+        this.reporting = reporting;
     }
 
     record CurrentUser(String accountId, String email, String role, String csrfToken) {}
@@ -131,6 +133,13 @@ class ClaimsController {
     @GetMapping("/staff/summary")
     ClaimViews.Summary summary() {
         return claims.summary();
+    }
+
+    @GetMapping("/staff/performance")
+    TeamReporting.Report performance(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate through) {
+        return reporting.report(from, through);
     }
 
     @GetMapping("/staff/needs-action")

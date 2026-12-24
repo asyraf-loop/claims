@@ -40,8 +40,12 @@ type Chart = {
 };
 type ChartFilter = { currency: string; from: string; through: string };
 type AuthMode = 'login' | 'register' | 'reset';
-type OfficerView = 'overview' | 'needs-action' | 'queue' | 'dashboard';
+type OfficerView = 'overview' | 'needs-action' | 'queue' | 'dashboard' | 'performance';
 type ActionItem = Pick<Claim, 'id' | 'type' | 'incidentDate' | 'description'> & { waitingSince: string };
+type Performance = {
+  filed: number; assigned: number; decided: number; averageAssignmentHours: number | null;
+  averageDecisionHours: number | null; underTwoDays: number; twoToSixDays: number; sevenDaysOrMore: number;
+};
 type ClaimNotification = {
   id: string; claimId: string; eventType: 'INFORMATION_REQUESTED' | 'SETTLED' | 'REJECTED'; createdAt: string; read: boolean;
 };
@@ -69,6 +73,7 @@ class ClaimsApp {
   readonly officerView = signal<OfficerView>('overview');
   readonly officerTitles: Record<OfficerView, string> = {
     overview: 'Officer overview', 'needs-action': 'Needs my action', queue: 'Claims queue', dashboard: 'Claim amounts',
+    performance: 'Team performance',
   };
   readonly notifications = signal<ClaimNotification[]>([]);
   readonly showingNotifications = signal(false);
@@ -78,6 +83,9 @@ class ClaimsApp {
       void this.loadNotifications().catch(() => {});
     }
   }, 30000);
+  readonly performance = signal<Performance | null>(null);
+  performanceFrom = '';
+  performanceThrough = '';
   readonly actionQueue = signal<ActionQueue | null>(null);
   readonly actionGroups = computed(() => {
     const queue = this.actionQueue();
@@ -204,6 +212,8 @@ class ClaimsApp {
     this.chart.set(null);
     this.actionQueue.set(null);
     this.notifications.set([]);
+    this.performance.set(null);
+    this.performanceFrom = this.performanceThrough = '';
     this.showingNotifications.set(false);
     this.officerView.set('overview');
     this.statusFilter.set('ALL');
@@ -222,6 +232,8 @@ class ClaimsApp {
         await this.loadChart(this.appliedFilter, this.chart()?.page ?? 0);
       } else if (this.officerView() === 'needs-action') {
         await this.loadActionQueue();
+      } else if (this.officerView() === 'performance') {
+        await this.loadPerformance();
       }
       const previous = this.selected();
       if (previous) {
@@ -272,6 +284,20 @@ class ClaimsApp {
     const accountId = this.user()?.accountId;
     const items = await this.api<ClaimNotification[]>('/notifications');
     if (this.user()?.accountId === accountId && request === this.notificationRequest) this.notifications.set(items);
+  }
+
+  showPerformance() {
+    return this.run(async () => {
+      await this.loadPerformance();
+      this.officerView.set('performance');
+    });
+  }
+
+  private async loadPerformance() {
+    const filters = new URLSearchParams();
+    if (this.performanceFrom) filters.set('from', this.performanceFrom);
+    if (this.performanceThrough) filters.set('through', this.performanceThrough);
+    this.performance.set(await this.api<Performance>('/staff/performance?' + filters));
   }
 
   showDashboard() {

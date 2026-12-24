@@ -73,6 +73,8 @@
                   [attr.aria-current]="officerView() === 'queue' ? 'page' : null">Claims queue</button>
           <button type="button" (click)="showDashboard()" [disabled]="busy()"
                   [attr.aria-current]="officerView() === 'dashboard' ? 'page' : null">Claim amounts</button>
+          <button type="button" (click)="showPerformance()" [disabled]="busy()"
+                  [attr.aria-current]="officerView() === 'performance' ? 'page' : null">Team performance</button>
         } @else {
           <button type="button" (click)="showMyClaims()" [disabled]="busy()"
                   [attr.aria-current]="!creating() && !showingNotifications() ? 'page' : null">My claims</button>
@@ -147,6 +149,30 @@
             </li>
           } @empty { <li class="empty-state muted">No notifications yet.</li> }
         </ul>
+      </section>
+    } @else if (isOfficer() && officerView() === 'performance') {
+      <section class="panel chart">
+        <h2>Filing date range (UTC)</h2>
+        <form class="chart-filters" (ngSubmit)="showPerformance()">
+          <label>Filed from <input type="date" name="from" [(ngModel)]="performanceFrom"></label>
+          <label>Filed through <input type="date" name="through" [(ngModel)]="performanceThrough"></label>
+          <button type="submit" [disabled]="busy()">Apply dates</button>
+        </form>
+        @if (performance(); as report) {
+          <dl class="claim-facts chart-facts">
+            <div><dt>Claims filed</dt><dd>{{ report.filed }}</dd></div>
+            <div><dt>Average time to first assignment</dt>
+              <dd>{{ report.assigned ? (report.averageAssignmentHours | number:'1.0-1') + ' h' : 'No assignments' }}</dd></div>
+            <div><dt>Average time to decision</dt>
+              <dd>{{ report.decided ? (report.averageDecisionHours | number:'1.0-1') + ' h' : 'No decisions' }}</dd></div>
+          </dl>
+          <h3>Current age of open claims</h3>
+          <dl class="metrics">
+            <div><dt>Under 2 days</dt><dd>{{ report.underTwoDays }}</dd></div>
+            <div><dt>2–6 days</dt><dd>{{ report.twoToSixDays }}</dd></div>
+            <div><dt>7 days or more</dt><dd>{{ report.sevenDaysOrMore }}</dd></div>
+          </dl>
+        }
       </section>
     } @else if (isOfficer() && officerView() === 'needs-action') {
       <div class="action-groups">
