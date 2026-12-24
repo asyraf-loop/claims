@@ -215,3 +215,4 @@ textarea { resize: vertical; }
   .metric-card.exposures { grid-column: 1 / -1; }
   .chart-filters, .fields, .list-filters { grid-template-columns: 1fr; }
 }
+.menu-count { display: inline-block; margin-left: .2rem; padding: .12rem .35rem; border-radius: 10px; background: #46689a; color: white; font-size: .7rem; }

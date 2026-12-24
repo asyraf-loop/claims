@@ -75,9 +75,13 @@
                   [attr.aria-current]="officerView() === 'dashboard' ? 'page' : null">Claim amounts</button>
         } @else {
           <button type="button" (click)="showMyClaims()" [disabled]="busy()"
-                  [attr.aria-current]="!creating() ? 'page' : null">My claims</button>
+                  [attr.aria-current]="!creating() && !showingNotifications() ? 'page' : null">My claims</button>
           <button type="button" (click)="startClaim()" [disabled]="busy()"
                   [attr.aria-current]="creating() ? 'page' : null">Report incident</button>
+          <button type="button" (click)="showNotifications()" [disabled]="busy()"
+                  [attr.aria-current]="showingNotifications() ? 'page' : null">
+            Notifications @if (unreadCount()) { <span class="menu-count">{{ unreadCount() }} unread</span> }
+          </button>
         }
       </nav>
     </aside>
@@ -94,7 +98,7 @@
         @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
         @if (notice()) { <p class="alert notice" role="status">{{ notice() }}</p> }
         <div class="page-header">
-          <h1>{{ isOfficer() ? officerTitles[officerView()] : creating() ? 'Report an incident' : 'My claims' }}</h1>
+          <h1>{{ isOfficer() ? officerTitles[officerView()] : creating() ? 'Report an incident' : showingNotifications() ? 'Notifications' : 'My claims' }}</h1>
           @if (!creating()) {
             <button type="button" class="outline" (click)="refresh()" [disabled]="busy()">Refresh</button>
           }
@@ -127,7 +131,24 @@
         </section>
       }
     }
-    @if (isOfficer() && officerView() === 'needs-action') {
+    @if (showingNotifications()) {
+      <section class="panel" aria-label="Claim notifications">
+        <ul class="claim-table">
+          @for (item of notifications(); track item.id) {
+            <li>
+              <button type="button" class="claim-row action-row" (click)="openNotification(item)" [disabled]="busy()">
+                <span class="row-incident">
+                  <strong>{{ item.eventType === 'INFORMATION_REQUESTED' ? 'More information requested'
+                    : item.eventType === 'SETTLED' ? 'Claim settled' : 'Claim rejected' }}</strong>
+                  <span class="row-reference">Claim {{ item.claimId.slice(0, 8) }} @if (!item.read) { · Unread }</span>
+                </span>
+                <span class="action-time"><time [attr.datetime]="item.createdAt">{{ item.createdAt | date:'d MMM yyyy, h:mm a' }}</time></span>
+              </button>
+            </li>
+          } @empty { <li class="empty-state muted">No notifications yet.</li> }
+        </ul>
+      </section>
+    } @else if (isOfficer() && officerView() === 'needs-action') {
       <div class="action-groups">
         @for (group of actionGroups(); track group.id) {
           <section class="panel action-group" [attr.aria-labelledby]="'action-group-' + group.id">

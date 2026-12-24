@@ -42,6 +42,9 @@ type ChartFilter = { currency: string; from: string; through: string };
 type AuthMode = 'login' | 'register' | 'reset';
 type OfficerView = 'overview' | 'needs-action' | 'queue' | 'dashboard';
 type ActionItem = Pick<Claim, 'id' | 'type' | 'incidentDate' | 'description'> & { waitingSince: string };
+type ClaimNotification = {
+  id: string; claimId: string; eventType: 'INFORMATION_REQUESTED' | 'SETTLED' | 'REJECTED'; createdAt: string; read: boolean;
+};
 type ActionQueue = { replies: ActionItem[]; unassigned: ActionItem[] };
 
 class ApiError extends Error {
@@ -67,6 +70,14 @@ class ClaimsApp {
   readonly officerTitles: Record<OfficerView, string> = {
     overview: 'Officer overview', 'needs-action': 'Needs my action', queue: 'Claims queue', dashboard: 'Claim amounts',
   };
+  readonly notifications = signal<ClaimNotification[]>([]);
+  readonly showingNotifications = signal(false);
+  readonly unreadCount = computed(() => this.notifications().filter(item => !item.read).length);
+  private readonly notificationPoll = window.setInterval(() => {
+    if (this.user()?.role === 'CLAIMANT' && !this.busy() && !document.hidden) {
+      void this.loadNotifications().catch(() => {});
+    }
+  }, 30000);
   readonly actionQueue = signal<ActionQueue | null>(null);
   readonly actionGroups = computed(() => {
     const queue = this.actionQueue();
@@ -116,6 +127,11 @@ class ClaimsApp {
   outcome: Outcome = 'SETTLE';
   amount: number | null = null;
   private appliedFilter = this.emptyFilter();
+  private notificationRequest = 0;
+
+  ngOnDestroy() {
+    window.clearInterval(this.notificationPoll);
+  }
 
   async ngOnInit() {
     await this.run(async () => {
@@ -187,6 +203,8 @@ class ClaimsApp {
     this.cancelAction();
     this.chart.set(null);
     this.actionQueue.set(null);
+    this.notifications.set([]);
+    this.showingNotifications.set(false);
     this.officerView.set('overview');
     this.statusFilter.set('ALL');
     this.search.set('');
@@ -215,6 +233,7 @@ class ClaimsApp {
   open(id: string, focusReply = false) {
     return this.run(async () => {
       const claim = await this.api<Detail>('/claims/' + id);
+      this.showingNotifications.set(false);
       this.selected.set(claim);
       this.creating.set(false);
       this.cancelAction();
@@ -224,6 +243,35 @@ class ClaimsApp {
       const focusId = recentReply >= 0 ? 'claim-event-' + recentReply : 'claim-detail-title';
       requestAnimationFrame(() => document.getElementById(focusId)?.focus());
     });
+  }
+
+  showNotifications() {
+    return this.run(async () => {
+      await this.loadNotifications();
+      this.creating.set(false);
+      this.cancelAction();
+      this.showingNotifications.set(true);
+    });
+  }
+
+  openNotification(item: ClaimNotification) {
+    return this.run(async () => {
+      this.selected.set(await this.api<Detail>('/claims/' + item.claimId));
+      this.showingNotifications.set(false);
+      requestAnimationFrame(() => document.getElementById('claim-detail-title')?.focus());
+      if (!item.read) {
+        await this.api<void>('/notifications/' + item.id + '/read', {});
+        this.notificationRequest += 1;
+        this.notifications.update(items => items.map(row => row.id === item.id ? { ...row, read: true } : row));
+      }
+    });
+  }
+
+  private async loadNotifications() {
+    const request = ++this.notificationRequest;
+    const accountId = this.user()?.accountId;
+    const items = await this.api<ClaimNotification[]>('/notifications');
+    if (this.user()?.accountId === accountId && request === this.notificationRequest) this.notifications.set(items);
   }
 
   showDashboard() {
@@ -277,6 +325,7 @@ class ClaimsApp {
   }
 
   startClaim() {
+    this.showingNotifications.set(false);
     this.draft = this.emptyDraft();
     this.selected.set(null);
     this.creating.set(true);
@@ -286,6 +335,7 @@ class ClaimsApp {
   }
 
   showMyClaims() {
+    this.showingNotifications.set(false);
     this.creating.set(false);
     this.cancelAction();
   }
@@ -378,6 +428,8 @@ class ClaimsApp {
     this.claims.set(await this.api<Claim[]>('/claims'));
     if (this.isOfficer()) {
       this.summary.set(await this.api<Summary>('/staff/summary'));
+    } else {
+      await this.loadNotifications();
     }
   }
 

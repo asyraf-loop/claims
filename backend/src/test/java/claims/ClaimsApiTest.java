@@ -65,6 +65,29 @@ class ClaimsApiTest {
     }
 
     @Test
+    void notificationBelongsToTheClaimantAndReadIsIdempotent() throws Exception {
+        var owner = login("evidence-owner");
+        var staff = login("queue-officer");
+        var other = login("claimant2");
+        String claim = waitingForInformation(owner, staff);
+        var response = mvc.perform(get("/api/notifications").session(owner.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].claimId").value(claim))
+                .andExpect(jsonPath("$[0].eventType").value("INFORMATION_REQUESTED"))
+                .andExpect(jsonPath("$[0].read").value(false)).andReturn();
+        String id = json.readTree(response.getResponse().getContentAsString()).at("/0/id").asText();
+        command(other, "/api/notifications/" + id + "/read", "{}").andExpect(status().isNotFound());
+        command(owner, "/api/notifications/" + id + "/read", "{}").andExpect(status().isNoContent());
+        command(owner, "/api/notifications/" + id + "/read", "{}").andExpect(status().isNoContent());
+        mvc.perform(get("/api/notifications").session(staff.session())).andExpect(status().isForbidden());
+        command(owner, "/api/claims/" + claim + "/respond", "{\"note\":\"Details sent.\"}").andExpect(status().isOk());
+        command(staff, "/api/staff/claims/" + claim + "/decision",
+                "{\"outcome\":\"REJECT\",\"note\":\"Outside coverage.\"}").andExpect(status().isOk());
+        mvc.perform(get("/api/notifications").session(owner.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].eventType").value("REJECTED"))
+                .andExpect(jsonPath("$[0].read").value(false));
+    }
+
+    @Test
     void officerActionQueueOrdersWorkAndRemovesItemsWhenTheyProgress() throws Exception {
         String queue = "/api/staff/needs-action";
         var owner = login("evidence-owner");

@@ -27,11 +27,13 @@ class ClaimsService {
     private final ClaimRepository claims;
     private final Accounts accounts;
     private final ClaimEvidence evidence;
+    private final Notifications notifications;
 
-    ClaimsService(ClaimRepository claims, Accounts accounts, ClaimEvidence evidence) {
+    ClaimsService(ClaimRepository claims, Accounts accounts, ClaimEvidence evidence, Notifications notifications) {
         this.claims = claims;
         this.accounts = accounts;
         this.evidence = evidence;
+        this.notifications = notifications;
     }
 
     static boolean isOfficer(Authentication user) {
@@ -78,6 +80,7 @@ class ClaimsService {
     ClaimViews.Detail requestInformation(UUID id, String officer, String note) {
         Claim claim = find(id);
         claim.requestInformation(officer, note.strip());
+        notifications.add(claim, Claim.EventType.INFORMATION_REQUESTED);
         return staffDetail(claim);
     }
 
@@ -95,6 +98,7 @@ class ClaimsService {
     ClaimViews.Detail decide(UUID id, String officer, boolean settle, BigDecimal amount, String note) {
         Claim claim = find(id);
         claim.decide(officer, settle, amount, note.strip());
+        notifications.add(claim, settle ? Claim.EventType.SETTLED : Claim.EventType.REJECTED);
         return staffDetail(claim);
     }
 
