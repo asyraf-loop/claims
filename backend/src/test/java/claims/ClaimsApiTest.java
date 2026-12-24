@@ -67,6 +67,31 @@ class ClaimsApiTest {
     }
 
     @Test
+    void payoutRecordingRequiresAnAdminExactAmountAndSettledClaim() throws Exception {
+        var admin = login("staff-admin-test");
+        var owner = login("evidence-owner");
+        var officer = login("queue-officer");
+        String id = fileClaim(owner, "MYR", "300");
+        String route = "/api/admin/claims/" + id + "/payout/external";
+        String external = "{\"amount\":250,\"paidOn\":\"2025-01-02\",\"reference\":\"finance-123\"}";
+        command(admin, route, external).andExpect(status().isConflict());
+        command(officer, "/api/staff/claims/" + id + "/assign", "{}").andExpect(status().isOk());
+        command(officer, "/api/staff/claims/" + id + "/decision",
+                "{\"outcome\":\"SETTLE\",\"approvedAmount\":250,\"note\":\"Reviewed.\"}").andExpect(status().isOk());
+        command(officer, route, external).andExpect(status().isForbidden());
+        command(admin, route, external.replace("250", "275")).andExpect(status().isBadRequest());
+        command(admin, route, external).andExpect(status().isOk())
+                .andExpect(jsonPath("$.externalReference").value("finance-123"));
+        command(admin, route, external).andExpect(status().isOk());
+        command(admin, route, external.replace("finance-123", "finance-456")).andExpect(status().isConflict());
+        command(admin, "/api/admin/claims/" + id + "/payout/sandbox", "{\"destination\":\"acct_1234567\"}")
+                .andExpect(status().isServiceUnavailable());
+        mvc.perform(get("/api/claims/" + id).session(owner.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.payout.paidOn").value("2025-01-02"))
+                .andExpect(jsonPath("$.payout.externalReference").isEmpty());
+    }
+
+    @Test
     void linkedPolicyAppliesDatesOwnershipLimitAndDeductible() throws Exception {
         var admin = login("staff-admin-test");
         var officer = login("queue-officer");

@@ -461,6 +461,40 @@
             </dl>
           }
 
+          @if (claim.payout; as payout) {
+            <div class="action-groups">
+              <div>
+                <h3>Settlement payment</h3>
+                <p class="muted">{{ payout.paidOn ? 'External payment recorded on ' + (payout.paidOn | date:'d MMM yyyy') : 'Awaiting payment' }}</p>
+                @if (payout.externalReference) { <p class="muted">Reference {{ payout.externalReference }}</p> }
+              </div>
+              @if (account.staffAdmin && !payout.paidOn) {
+                <form class="action-form" #payment="ngForm" (ngSubmit)="recordPayout(claim)">
+                  <p class="muted">Use this form after your finance system has issued the payment.</p>
+                  <div class="fields">
+                    <label>Paid amount ({{ claim.currency }})
+                      <input type="number" name="payoutAmount" [(ngModel)]="payoutAmount" min=".01" step=".01" required>
+                    </label>
+                    <label>Payment date <input type="date" name="payoutDate" [(ngModel)]="payoutDate" required></label>
+                    <label>Payment reference <input name="payoutReference" [(ngModel)]="payoutReference" required maxlength="120"></label>
+                  </div>
+                  <div class="button-row"><button type="submit" [disabled]="payment.invalid || busy()">Record external payment</button></div>
+                </form>
+              }
+              @if (account.staffAdmin && payout.sandboxAvailable) {
+                @if (payout.sandboxReference) {
+                  <p class="muted">Stripe test transfer {{ payout.sandboxReference }}</p>
+                } @else {
+                  <form class="action-form" #sandbox="ngForm" (ngSubmit)="runSandboxPayout(claim)">
+                    <label>Stripe test connected account
+                      <input name="testAccount" [(ngModel)]="sandboxDestination" placeholder="acct_…" pattern="acct_[A-Za-z0-9]{5,55}" required>
+                    </label>
+                    <div class="button-row"><button type="submit" [disabled]="sandbox.invalid || busy()">Run Stripe test transfer</button></div>
+                  </form>
+                }
+              }
+            </div>
+          }
           @if (!action()) {
             <div class="button-row">
               @if (isOfficer() && (claim.status === 'SUBMITTED' || claim.reassignmentAvailable)) {

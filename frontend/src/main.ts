@@ -25,7 +25,11 @@ type HistoryEntry = {
   occurredAt: string; eventType: string; actor: string; note: string | null; evidence: Evidence | null;
 };
 type Coverage = { policyNumber: string; currency: string; limit: number; deductible: number; maximumPayable: number; finding: string };
-type Detail = Claim & { history: HistoryEntry[]; reassignmentAvailable: boolean; coverage: Coverage | null };
+type Payout = {
+  paidOn: string | null; externalReference: string | null; sandboxStatus: string | null;
+  sandboxReference: string | null; sandboxAvailable: boolean;
+};
+type Detail = Claim & { history: HistoryEntry[]; reassignmentAvailable: boolean; coverage: Coverage | null; payout: Payout | null };
 type Policy = { number: string; type: ClaimType; startsOn: string; endsOn: string; currency: string };
 type Summary = {
   byStatus: Record<Status, number>;
@@ -96,6 +100,10 @@ class ClaimsApp {
   inviteTeam = '';
   teamEdits: Record<string, string> = {};
   transferOfficer = '';
+  payoutDate = '';
+  payoutReference = '';
+  payoutAmount: number | null = null;
+  sandboxDestination = '';
   readonly performance = signal<Performance | null>(null);
   performanceFrom = '';
   performanceThrough = '';
@@ -264,6 +272,8 @@ class ClaimsApp {
   open(id: string, focusReply = false) {
     return this.run(async () => {
       this.transferOfficer = '';
+      this.payoutDate = this.payoutReference = this.sandboxDestination = '';
+      this.payoutAmount = null;
       const claim = await this.api<Detail>('/claims/' + id);
       this.showingNotifications.set(false);
       this.selected.set(claim);
@@ -304,6 +314,24 @@ class ClaimsApp {
     const accountId = this.user()?.accountId;
     const items = await this.api<ClaimNotification[]>('/notifications');
     if (this.user()?.accountId === accountId && request === this.notificationRequest) this.notifications.set(items);
+  }
+
+  recordPayout(claim: Detail) {
+    return this.run(async () => {
+      const payout = await this.api<Payout>('/admin/claims/' + claim.id + '/payout/external',
+        { amount: this.payoutAmount, paidOn: this.payoutDate, reference: this.payoutReference });
+      this.selected.set({ ...claim, payout });
+      this.notice.set('External payment recorded.');
+    });
+  }
+
+  runSandboxPayout(claim: Detail) {
+    return this.run(async () => {
+      const payout = await this.api<Payout>('/admin/claims/' + claim.id + '/payout/sandbox',
+        { destination: this.sandboxDestination.trim() });
+      this.selected.set({ ...claim, payout });
+      this.notice.set('Stripe test transfer confirmed.');
+    });
   }
 
   showPolicies() {

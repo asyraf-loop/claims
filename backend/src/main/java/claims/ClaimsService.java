@@ -29,13 +29,15 @@ class ClaimsService {
     private final ClaimEvidence evidence;
     private final Notifications notifications;
     private final PolicyBook policies;
+    private final Payouts payouts;
 
-    ClaimsService(ClaimRepository claims, Accounts accounts, ClaimEvidence evidence, Notifications notifications, PolicyBook policies) {
+    ClaimsService(ClaimRepository claims, Accounts accounts, ClaimEvidence evidence, Notifications notifications, PolicyBook policies, Payouts payouts) {
         this.claims = claims;
         this.accounts = accounts;
         this.evidence = evidence;
         this.notifications = notifications;
         this.policies = policies;
+        this.payouts = payouts;
     }
 
     static boolean isOfficer(Authentication user) {
@@ -152,11 +154,11 @@ class ClaimsService {
 
     private ClaimViews.Detail staffDetail(Claim claim, Map<String, String> officers) {
         return ClaimViews.Detail.from(claim, label(claim.officer, officers), inactiveAssignment(claim, officers),
-                accounts.officers(true), true, evidence.metadata(claim.id), policies.coverage(claim));
+                accounts.officers(true), true, evidence.metadata(claim.id), policies.coverage(claim), payouts.forClaim(claim, true));
     }
 
     private ClaimViews.Detail claimantDetail(Claim claim) {
-        return ClaimViews.Detail.from(claim, publicLabel(claim), false, Map.of(), false, evidence.metadata(claim.id), policies.coverage(claim));
+        return ClaimViews.Detail.from(claim, publicLabel(claim), false, Map.of(), false, evidence.metadata(claim.id), policies.coverage(claim), payouts.forClaim(claim, false));
     }
 
     private static String publicLabel(Claim claim) {
