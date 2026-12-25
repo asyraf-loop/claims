@@ -62,6 +62,7 @@ class ClaimsApiTest {
         fixture("staff-admin-test", "OFFICER", true);
         fixture("mfa-officer", "OFFICER", true);
         fixture("mail-claimant", "CLAIMANT", true);
+        fixture("reset-limit", "CLAIMANT", true);
         accounts.grantStaffAdmin("staff-admin-test" + FIXTURE_DOMAIN);
     }
 
@@ -121,10 +122,23 @@ class ClaimsApiTest {
     }
 
     static class CapturedMail implements MailSender {
-        SimpleMailMessage last;
+        volatile SimpleMailMessage last;
 
         @Override
         public void send(SimpleMailMessage message) { last = new SimpleMailMessage(message); }
+
+        String awaitPin(String email) throws InterruptedException {
+            for (int attempt = 0; attempt < 100; attempt++) {
+                var message = last;
+                if (message != null && java.util.Arrays.asList(message.getTo()).contains(email)
+                        && "Your Claims Desk password reset PIN".equals(message.getSubject())) {
+                    return message.getText().lines().filter(line -> line.matches("[0-9]{6}"))
+                            .findFirst().orElseThrow();
+                }
+                Thread.sleep(30);
+            }
+            throw new AssertionError("Password reset email did not arrive");
+        }
 
         @Override
         public void send(SimpleMailMessage... messages) {
@@ -597,6 +611,82 @@ class ClaimsApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.history[*].eventType")
                         .value(org.hamcrest.Matchers.contains("SUBMITTED", "ASSIGNED")));
+    }
+
+    @Test
+    void emailPinResetRequiresSameSessionConfirmationAndEightCharacters() throws Exception {
+        String email = "pin-reset@example.test";
+        String route = "/api/auth/password-reset";
+        var guest = anonymousSession();
+        command(guest, "/api/auth/register", """
+                {"email":"pin-reset@example.test","password":"Pass123"}
+                """).andExpect(status().isBadRequest());
+        var registration = command(guest, "/api/auth/register", """
+                {"email":"pin-reset@example.test","password":"Pass1234"}
+                """).andExpect(status().isCreated()).andReturn();
+        String oldBackup = json.readTree(registration.getResponse().getContentAsString()).get("recoveryCode").asText();
+        var oldLogin = passwordLogin(anonymousSession(), email, "Pass1234").andExpect(status().isNoContent()).andReturn();
+        var oldSession = (MockHttpSession) oldLogin.getRequest().getSession(false);
+        var unrelated = anonymousSession();
+        String change = """
+                {"password":"Next4321","confirmPassword":"Next4321"}
+                """;
+        command(guest, route + "/complete", change).andExpect(status().isBadRequest());
+        mvc.perform(post(route + "/request").contentType("application/json")
+                .content("{\"email\":\"pin-reset@example.test\"}")).andExpect(status().isForbidden());
+        command(guest, route + "/request", """
+                {"email":"PIN-RESET@example.test"}
+                """).andExpect(status().isAccepted());
+        command(unrelated, route + "/request", """
+                {"email":"missing-account@example.test"}
+                """).andExpect(status().isAccepted());
+        String pin = mail.awaitPin(email);
+        String proof = "{\"pin\":\"" + pin + "\"}";
+        command(unrelated, route + "/verify", proof).andExpect(status().isBadRequest());
+        command(guest, route + "/verify", proof).andExpect(status().isNoContent());
+        command(guest, route + "/verify", proof).andExpect(status().isBadRequest());
+        command(unrelated, route + "/complete", change).andExpect(status().isBadRequest());
+        command(guest, route + "/complete", """
+                {"password":"Next4321","confirmPassword":"Other432"}
+                """).andExpect(status().isBadRequest());
+        command(guest, route + "/complete", """
+                {"password":"Next432","confirmPassword":"Next432"}
+                """).andExpect(status().isBadRequest());
+        command(guest, route + "/complete", change).andExpect(status().isOk())
+                .andExpect(jsonPath("$.recoveryCode").value(org.hamcrest.Matchers.not(oldBackup)));
+        command(guest, route + "/complete", change).andExpect(status().isBadRequest());
+        command(unrelated, "/api/auth/reset-password", json.writeValueAsString(java.util.Map.of(
+                "email", email, "password", "Other432", "recoveryCode", oldBackup))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/me").session(oldSession)).andExpect(status().isUnauthorized());
+        passwordLogin(anonymousSession(), email, "Pass1234").andExpect(status().isUnauthorized());
+        passwordLogin(anonymousSession(), email, "Next4321").andExpect(status().isNoContent());
+    }
+
+    @Test
+    void resetPinExpiresAndStopsWorkingAfterFiveIncorrectAttempts() throws Exception {
+        String email = "reset-limit" + FIXTURE_DOMAIN;
+        String route = "/api/auth/password-reset";
+        var guest = anonymousSession();
+        String request = json.writeValueAsString(java.util.Map.of("email", email));
+        command(guest, route + "/request", request).andExpect(status().isAccepted());
+        String expired = mail.awaitPin(email);
+        jdbc.sql("""
+                update claim_accounts
+                set password_reset_expires_at = dateadd('MINUTE', -1, current_timestamp),
+                    password_reset_requested_at = dateadd('MINUTE', -2, current_timestamp)
+                where email = :email
+                """).param("email", email).update();
+        command(guest, route + "/verify", json.writeValueAsString(java.util.Map.of("pin", expired)))
+                .andExpect(status().isBadRequest());
+        mail.last = null;
+        command(guest, route + "/request", request).andExpect(status().isAccepted());
+        String pin = mail.awaitPin(email);
+        String wrongPin = json.writeValueAsString(java.util.Map.of("pin", pin.equals("000000") ? "000001" : "000000"));
+        for (int attempt = 0; attempt < 5; attempt++) {
+            command(guest, route + "/verify", wrongPin).andExpect(status().isBadRequest());
+        }
+        command(guest, route + "/verify", json.writeValueAsString(java.util.Map.of("pin", pin)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

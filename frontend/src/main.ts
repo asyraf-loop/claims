@@ -45,7 +45,7 @@ type Chart = {
   claims: { id: string; type: ClaimType; incidentDate: string; status: Status; amount: number }[];
 };
 type ChartFilter = { currency: string; from: string; through: string };
-type AuthMode = 'login' | 'register' | 'reset';
+type AuthMode = 'login' | 'register' | 'reset' | 'activate' | 'recovery';
 type Assurance = {
   emailVerified: boolean; emailAvailable: boolean; emailRequired: boolean;
   mfaAvailable: boolean; mfaEnabled: boolean; mfaRequired: boolean;
@@ -92,6 +92,11 @@ class ClaimsApp {
   readonly error = signal('');
   readonly notice = signal('');
   readonly authMode = signal<AuthMode>('login');
+  readonly authTitles: Record<AuthMode, string> = {
+    login: 'Sign in', register: 'Create a claimant account', reset: 'Reset password',
+    activate: 'Activate officer account', recovery: 'Reset with a recovery code',
+  };
+  readonly resetStep = signal<'email' | 'pin' | 'password'>('email');
   readonly issuedRecovery = signal('');
   readonly officerView = signal<OfficerView>('overview');
   readonly officerTitles: Record<OfficerView, string> = {
@@ -166,6 +171,8 @@ class ClaimsApp {
   email = '';
   password = '';
   recoveryCode = '';
+  resetPin = '';
+  confirmPassword = '';
   chartFilter: ChartFilter = this.emptyFilter();
   outcome: Outcome = 'SETTLE';
   amount: number | null = null;
@@ -191,7 +198,10 @@ class ClaimsApp {
   setAuthMode(mode: AuthMode) {
     this.authMode.set(mode);
     this.issuedRecovery.set('');
+    this.resetStep.set('email');
     this.password = '';
+    this.confirmPassword = '';
+    this.resetPin = '';
     this.recoveryCode = '';
     this.error.set('');
     this.notice.set('');
@@ -217,7 +227,7 @@ class ClaimsApp {
   submitAccount() {
     return this.run(async () => {
       const { csrfToken } = await this.api<{ csrfToken: string }>('/auth/csrf');
-      const resetting = this.authMode() === 'reset';
+      const resetting = this.authMode() !== 'register';
       const email = this.email.trim();
       const body = resetting
         ? { email, password: this.password, recoveryCode: this.recoveryCode.trim() }
@@ -227,6 +237,36 @@ class ClaimsApp {
       this.password = '';
       this.recoveryCode = '';
       this.issuedRecovery.set(result.recoveryCode);
+    });
+  }
+
+  sendResetPin() {
+    return this.run(async () => {
+      const { csrfToken } = await this.api<{ csrfToken: string }>('/auth/csrf');
+      await this.api<void>('/auth/password-reset/request', { email: this.email.trim() }, csrfToken);
+      this.resetPin = '';
+      this.resetStep.set('pin');
+      this.notice.set('If this address is eligible, a six-digit PIN will arrive by email shortly.');
+    });
+  }
+
+  verifyResetPin() {
+    return this.run(async () => {
+      const { csrfToken } = await this.api<{ csrfToken: string }>('/auth/csrf');
+      await this.api<void>('/auth/password-reset/verify', { pin: this.resetPin.trim() }, csrfToken);
+      this.resetPin = '';
+      this.resetStep.set('password');
+    });
+  }
+
+  completePasswordReset() {
+    return this.run(async () => {
+      const { csrfToken } = await this.api<{ csrfToken: string }>('/auth/csrf');
+      const { recoveryCode } = await this.api<{ recoveryCode: string }>('/auth/password-reset/complete',
+        { password: this.password, confirmPassword: this.confirmPassword }, csrfToken);
+      this.password = '';
+      this.confirmPassword = '';
+      this.issuedRecovery.set(recoveryCode);
     });
   }
 
@@ -724,7 +764,8 @@ class ClaimsApp {
       throw new ApiError(response.status, problem?.errors?.join('. ') || problem?.detail || messages[response.status]
         || 'The request failed. Try again.');
     }
-    return response.status === 204 ? undefined as T : response.json() as Promise<T>;
+    if (response.status === 202 || response.status === 204) return undefined as T;
+    return response.json() as Promise<T>;
   }
 
   private emptyDraft(): {

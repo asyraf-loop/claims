@@ -1,12 +1,9 @@
 package claims;
 
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mail.MailException;
-import org.springframework.mail.MailSender;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -17,23 +14,20 @@ import java.time.ZoneOffset;
 @Service
 class EmailVerification {
     private final JdbcClient jdbc;
-    private final MailSender mail;
+    private final AccountMail mail;
     private final Accounts accounts;
-    private final String from;
     private final boolean required;
 
-    EmailVerification(JdbcClient jdbc, ObjectProvider<MailSender> mail, Accounts accounts,
-                      @Value("${claims.mail.from:}") String from,
+    EmailVerification(JdbcClient jdbc, AccountMail mail, Accounts accounts,
                       @Value("${claims.require-verified-email:false}") boolean required) {
         this.jdbc = jdbc;
-        this.mail = mail.getIfAvailable();
+        this.mail = mail;
         this.accounts = accounts;
-        this.from = from;
         this.required = required;
         if (required && !available()) throw new IllegalArgumentException("Email verification requires SMTP and a from address.");
     }
 
-    boolean available() { return mail != null && !from.isBlank(); }
+    boolean available() { return mail.available(); }
     boolean required() { return required; }
 
     boolean verified(String account) {
@@ -55,14 +49,10 @@ class EmailVerification {
                 """).param("hash", Accounts.digest(token)).param("expires", now.plusMinutes(30))
                 .param("sent", now).param("cutoff", now.minusMinutes(1)).param("id", account).update();
         if (changed == 0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Wait one minute before requesting another code.");
-        var message = new SimpleMailMessage();
-        message.setFrom(from);
-        message.setTo(accounts.emailFor(account));
-        message.setSubject("Verify your Claims Desk email");
-        message.setText("Enter this verification code in Claims Desk within 30 minutes:\n\n" + token
-                + "\n\nIf you did not request a code, ignore this message.");
         try {
-            mail.send(message);
+            mail.send(accounts.emailFor(account), "Verify your Claims Desk email",
+                    "Enter this verification code in Claims Desk within 30 minutes:\n\n" + token
+                            + "\n\nIf you did not request a code, ignore this message.");
         } catch (MailException failed) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Verification email could not be delivered.");
         }

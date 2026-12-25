@@ -45,6 +45,7 @@ final class AuthAttemptLimit extends OncePerRequestFilter {
 
     private static boolean isAccountEntry(String path) {
         return LOGIN.equals(path) || REGISTER.equals(path) || RESET.equals(path)
+                || path.startsWith("/api/auth/password-reset/")
                 || path.startsWith("/api/auth/mfa/") || path.startsWith("/api/auth/email/");
     }
 

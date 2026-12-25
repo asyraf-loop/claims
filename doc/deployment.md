@@ -63,7 +63,7 @@ sudo -u claims /usr/bin/java -jar /opt/claims/current/claims.jar \
   --activation-file=/var/lib/claims/officer-activation.txt
 ```
 
-After HTTPS is ready, the officer uses **Reset password or activate account** with their email and activation code. The code expires after 24 hours or on first use. Send it privately, remove the activation file after use, and ask the officer to save the replacement recovery code. Public registration creates claimant accounts.
+After HTTPS is ready, the officer uses **Activate officer account** with their email and activation code. The code expires after 24 hours or on first use. Send it privately, remove the activation file after use, and ask the officer to save the replacement recovery code. Public registration creates claimant accounts.
 
 ## 4. Run Spring Boot with systemd
 
@@ -96,7 +96,7 @@ WantedBy=multi-user.target
 
 The working directory makes the app's default relative database path resolve to `/var/lib/claims/data/claims.mv.db`. Secure session cookies are enabled for HTTPS. Spring Boot uses the forwarding headers added by the loopback proxy. [Spring Boot proxy configuration](https://docs.spring.io/spring-boot/how-to/webserver.html#howto.webserver.use-behind-a-proxy-server)
 
-For shared use, configure authenticated SMTP and the MFA encryption key using protected service configuration. Test email delivery and officer authenticator enrollment before enabling `CLAIMS_REQUIRE_VERIFIED_EMAIL=true` and `CLAIMS_REQUIRE_OFFICER_MFA=true`. Keep the MFA key in the deployment's secret store and include it in the recovery plan so restored accounts can still use their authenticators. [Account verification settings](../README.md#configure-account-verification-and-payments)
+For shared use, configure authenticated SMTP and the MFA encryption key using protected service configuration. Test password reset PIN delivery, email verification, and officer authenticator enrollment before enabling `CLAIMS_REQUIRE_VERIFIED_EMAIL=true` and `CLAIMS_REQUIRE_OFFICER_MFA=true`. Keep the MFA key in the deployment's secret store and include it in the recovery plan so restored accounts can still use their authenticators. [Account verification settings](../README.md#configure-account-verification-and-payments)
 
 ```bash
 sudo systemctl daemon-reload

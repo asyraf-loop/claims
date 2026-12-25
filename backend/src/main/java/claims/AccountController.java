@@ -27,11 +27,11 @@ class AccountController {
     record Recovery(String recoveryCode) {}
     record Registration(
             @NotBlank @Email @Size(max = 254) String email,
-            @NotBlank @Size(min = 15, max = 72) String password) {}
+            @NotBlank @Size(min = Accounts.MIN_PASSWORD_LENGTH, max = 72) String password) {}
     record PasswordReset(
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{43}") String recoveryCode,
-            @NotBlank @Size(min = 15, max = 72) String password) {}
+            @NotBlank @Size(min = Accounts.MIN_PASSWORD_LENGTH, max = 72) String password) {}
 
     @GetMapping("/csrf")
     Csrf csrf(CsrfToken token) {

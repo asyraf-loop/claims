@@ -27,6 +27,15 @@ import java.util.stream.Collectors;
 
 @Service
 class Accounts implements UserDetailsService {
+    static final int MIN_PASSWORD_LENGTH = 8;
+    private static final String CHANGE_PASSWORD = """
+            update claim_accounts
+            set password_hash = :password, recovery_hash = :replacement, activation_expires_at = null,
+                credential_version = credential_version + 1, password_reset_pin_hash = null,
+                password_reset_grant_hash = null, password_reset_grant_expires_at = null,
+                password_reset_expires_at = null, password_reset_attempts = 0
+            where email = :email and enabled = true
+            """;
     private final JdbcClient jdbc;
     private final PasswordEncoder passwords;
     private final SecureRandom randomness = new SecureRandom();
@@ -54,7 +63,7 @@ class Accounts implements UserDetailsService {
     }
 
     String register(String email, String password) {
-        return createAccount(email, passwords.encode(checkPassword(password)), "CLAIMANT", null, null);
+        return createAccount(email, newPasswordHash(password), "CLAIMANT", null, null);
     }
 
     String provisionOfficer(String email) {
@@ -140,22 +149,29 @@ class Accounts implements UserDetailsService {
     }
 
     String reset(String email, String oldCode, String newPassword) {
+        return changePassword(email, newPassword, oldCode, """
+                and recovery_hash = :proof
+                and (activation_expires_at is null or activation_expires_at > current_timestamp)
+                """, "The email address or recovery code is invalid.");
+    }
+
+    String resetWithGrant(String email, String grant, String newPassword) {
+        return changePassword(email, newPassword, grant, """
+                and activation_expires_at is null and password_reset_grant_hash = :proof
+                and password_reset_grant_expires_at > current_timestamp
+                """, "This password reset has expired. Request a new PIN.");
+    }
+
+    private String changePassword(String email, String newPassword, String proof, String condition, String error) {
         String replacement = recoveryCode();
-        int changed = jdbc.sql("""
-                update claim_accounts
-                set password_hash = :password, recovery_hash = :replacement, activation_expires_at = null,
-                    credential_version = credential_version + 1
-                where email = :email
-                  and recovery_hash = :previous and enabled = true
-                  and (activation_expires_at is null or activation_expires_at > CURRENT_TIMESTAMP)
-                """)
-                .param("password", passwords.encode(checkPassword(newPassword)))
+        int changed = jdbc.sql(CHANGE_PASSWORD + condition)
+                .param("password", newPasswordHash(newPassword))
                 .param("replacement", digest(replacement))
+                .param("proof", digest(proof))
                 .param("email", normalize(email))
-                .param("previous", digest(oldCode))
                 .update();
         if (changed == 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The email address or recovery code is invalid.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error);
         }
         return replacement;
     }
@@ -164,7 +180,7 @@ class Accounts implements UserDetailsService {
         return new ResponseStatusException(HttpStatus.CONFLICT, "That email address is already in use.");
     }
 
-    private static String normalize(String name) {
+    static String normalize(String name) {
         return name.strip().toLowerCase(Locale.ROOT);
     }
 
@@ -173,6 +189,13 @@ class Accounts implements UserDetailsService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a password of at most 72 UTF-8 bytes.");
         }
         return password;
+    }
+
+    private String newPasswordHash(String password) {
+        if (password.codePointCount(0, password.length()) < MIN_PASSWORD_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use at least 8 characters for your password.");
+        }
+        return passwords.encode(checkPassword(password));
     }
 
     String recoveryCode() {

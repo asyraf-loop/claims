@@ -26,7 +26,9 @@ class AccountSecurity {
         return http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/reset-password").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/reset-password",
+                                "/api/auth/password-reset/request", "/api/auth/password-reset/verify",
+                                "/api/auth/password-reset/complete").permitAll()
                         .requestMatchers("/api/auth/mfa/**").hasRole("OFFICER")
                         .requestMatchers("/api/admin/**").hasRole("STAFF_ADMIN")
                         .requestMatchers("/api/staff/**").hasRole("OFFICER")

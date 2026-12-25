@@ -92,16 +92,17 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["Select Reset password or activate account"] --> B["Enter email, saved recovery code, and new password"]
-    B --> C["Select Set password"] --> D{"Reset accepted?"}
-    D -->|No| E["Check the email, code, and password"] --> B
-    D -->|Yes| F["Old code and prior sessions become invalid"]
-    F --> G["Save the replacement code"] --> H["Sign in with the new password"]
+    A["Select Forgot password? and enter your email"] --> B["Select Send PIN"]
+    B --> C["Read the six-digit PIN from your email"]
+    C --> D{"PIN verified?"}
+    D -->|No| E["Check the PIN or request a new one"] --> C
+    D -->|Yes| F["Enter and confirm a new password of at least 8 characters"]
+    F --> G["Select Set password"] --> H["Prior sessions end and the user signs in again"]
 ```
 
-**Steps** · From **Sign in**, select **Reset password or activate account**. Enter the email, saved recovery code, and new password. Select **Set password** and save the replacement code.
+**Steps** · From **Sign in**, select **Forgot password?** and enter the account email. Select **Send PIN**, enter the six-digit PIN from your email, and select **Verify PIN**. Enter and confirm the new password, then select **Set password**.
 
-**Expected result** · The new password works, the old recovery code is invalid, and prior sessions are revoked.
+**Expected result** · The app consumes the PIN, revokes prior sessions, and lets you sign in with your new password. A saved backup code still works through **Use a recovery code** when email is unavailable.
 
 #### 4. Email verification
 
@@ -302,14 +303,14 @@ flowchart TD
 flowchart TD
     A["Staff administrator opens Staff administration"] --> B["Enter officer email and optional team, then select Create invitation"]
     B --> C["Share the 24-hour activation code privately"]
-    C --> D["Invitee opens Reset password or activate account"]
+    C --> D["Invitee selects Activate officer account"]
     D --> E["Enter email and activation code, then set a password"]
     E --> F{"Activation accepted?"}
     F -->|No| G["Check the invitation details with the administrator"]
     F -->|Yes| H["Save the recovery code and sign in as an officer"]
 ```
 
-**Steps** · As a staff administrator, open **Staff administration**, enter the officer's email and optional team, and select **Create invitation**. Share the activation code privately. The invited officer opens **Reset password or activate account**, enters the email and activation code, and sets a password.
+**Steps** · As a staff administrator, open **Staff administration**, enter the officer's email and optional team, and select **Create invitation**. Share the activation code privately. The invited officer opens **Activate officer account**, enters the email and activation code, and sets a password.
 
 **Expected result** · The activation code expires after 24 hours. After activation, the officer saves the new recovery code and can sign in.
 

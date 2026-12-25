@@ -38,9 +38,9 @@ See the [deployment guide](doc/deployment.md) for running Claims Desk on an Ubun
 | Role | How to get access |
 | --- | --- |
 | Claimant | Select **Create an account**, enter an email and password, and save the recovery code shown after registration. |
-| Claims officer | Use the email and private activation code supplied by the administrator. Select **Reset password or activate account** to set a password. |
+| Claims officer | Use the email and private activation code supplied by the administrator. Select **Activate officer account** to set a password. |
 
-Use your email and password to sign in. If you reset your password using your recovery code, save the replacement code shown on screen.
+Use your email and password to sign in. New passwords need at least 8 characters. To reset a password, select **Forgot password?**, enter your email, then enter the six-digit PIN sent to that address. Confirm your new password and sign in again. When SMTP is unavailable, **Use a recovery code** accepts the backup code you saved after registration, activation, or a previous reset.
 
 ### First officer on a new installation
 
@@ -55,7 +55,7 @@ java -jar target/claims-0.1.0.jar \
   --activation-file=data/officer-activation.txt
 ```
 
-The provisioning command writes a one-time activation code to an owner-only file. The code expires after 24 hours. Start the backend, open **Reset password or activate account**, enter `officer@claims.example` and the code, then set your password. Save the replacement recovery code privately and remove the activation file after use.
+The provisioning command writes a one-time activation code to an owner-only file. The code expires after 24 hours. Start the backend, open **Activate officer account**, enter `officer@claims.example` and the code, then set your password. Save the replacement recovery code privately and remove the activation file after use.
 
 If `backend/data/officer-activation.txt` already exists in your local workspace, use the code in that file for first-time activation. If you have already activated the account, sign in with the password you set.
 
@@ -87,7 +87,7 @@ The [business rules guide](doc/business-rules.md) includes the claim lifecycle, 
 
 ## Configure account verification and payments
 
-- **Email verification.** Set `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, the SMTP credentials required by your provider, and `CLAIMS_MAIL_FROM`. In **Account security**, request a verification code and enter it while signed in. Set `CLAIMS_REQUIRE_VERIFIED_EMAIL=true` to require verification before using the app.
+- **Email verification and password reset.** Set `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, the SMTP credentials required by your provider, and `CLAIMS_MAIL_FROM`. These settings also deliver password reset PINs. In **Account security**, request a verification code and enter it while signed in. Set `CLAIMS_REQUIRE_VERIFIED_EMAIL=true` to require verification before using the app.
 - **Officer MFA.** Set `CLAIMS_MFA_KEY` to a Base64-encoded 32-byte secret from your secret store. Locally the app can also read it from `backend/data/mfa.key` with owner-only permissions. Officers enroll a time-based authenticator in **Account security**. Once enrolled, every new session requires an authenticator code. Set `CLAIMS_REQUIRE_OFFICER_MFA=true` to require enrollment and the second factor for all officers. A trusted operator can reset an officer's lost authenticator with the offline `account-admin` profile and `--reset-officer-mfa=<email>`.
 - **Settlement payments.** Staff administrators can record the amount, date, and reference of a payment already issued by their finance system. Set `CLAIMS_STRIPE_TEST_SECRET` to a Stripe test key to exercise a test transfer to a Stripe Connect test account. Stripe test transfers are labelled separately from real payment records. Live bank disbursements require an approved payment provider and a separate integration. [Stripe transfers](https://docs.stripe.com/api/transfers/create)
 
@@ -108,6 +108,7 @@ Claims reference a stable internal account ID. The backend checks ownership for 
 | `GET /api/auth/csrf` | Start a session and get a CSRF token |
 | `POST /api/auth/register` | Register a claimant |
 | `POST /api/auth/login`, `POST /api/auth/logout` | Sign in by email and end the session |
+| `POST /api/auth/password-reset/request`, `POST /api/auth/password-reset/verify`, `POST /api/auth/password-reset/complete` | Request an email PIN, verify it, and set a new password from the same browser session |
 | `POST /api/auth/reset-password` | Activate an officer account or reset a password with a recovery code |
 | `GET /api/auth/security` | Read email verification and authenticator requirements for the signed-in account |
 | `POST /api/auth/email/send`, `POST /api/auth/email/verify` | Request and redeem a one-time email verification code |

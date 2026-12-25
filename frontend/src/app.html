@@ -24,45 +24,101 @@
     <section class="panel sign-in">
       <div class="sign-in-brand"><span class="brand-icon" aria-hidden="true"></span>Claims Desk</div>
       @if (issuedRecovery()) {
-        <h1>{{ authMode() === 'reset' ? 'Password set' : 'Account created' }}</h1>
-        <p>Save this recovery code now. You’ll need it if you forget your password.</p>
-        <label>Your recovery code
-          <input class="recovery-code" [value]="issuedRecovery()" readonly spellcheck="false" autocomplete="off">
-        </label>
+        <h1>{{ authMode() === 'register' ? 'Account created' : 'Password set' }}</h1>
+        @if (authMode() === 'reset') {
+          <p>Use your new password to sign in.</p>
+          <details>
+            <summary>Save a backup recovery code</summary>
+            <label>Your recovery code
+              <input class="recovery-code" [value]="issuedRecovery()" readonly spellcheck="false" autocomplete="off">
+            </label>
+          </details>
+        } @else {
+          <p>Save this recovery code in case you lose access to your email or password.</p>
+          <label>Your recovery code
+            <input class="recovery-code" [value]="issuedRecovery()" readonly spellcheck="false" autocomplete="off">
+          </label>
+        }
         <button type="button" (click)="setAuthMode('login')">Continue to sign in</button>
       } @else {
-        <h1>{{ authMode() === 'login' ? 'Sign in' : authMode() === 'register' ? 'Create a claimant account' : 'Reset password' }}</h1>
+        <h1>{{ authTitles[authMode()] }}</h1>
         @if (authMode() === 'reset') {
-          <p class="muted">Use your activation or recovery code to set a new password.</p>
-        }
-        <form #accountForm="ngForm"
-              (ngSubmit)="authMode() === 'login' ? signIn(email, password) : submitAccount()">
-          <label>Email address
-            <input name="email" type="email" [(ngModel)]="email" email required maxlength="254"
-                   autocomplete="username" spellcheck="false">
-          </label>
-          @if (authMode() === 'reset') {
-            <label>Recovery code
-              <input name="recoveryCode" [(ngModel)]="recoveryCode" required minlength="43" maxlength="43"
-                     autocomplete="off" spellcheck="false">
+          @switch (resetStep()) {
+            @case ('email') {
+              <p class="muted">Enter the email address you use for Claims Desk.</p>
+              <form #emailForm="ngForm" (ngSubmit)="sendResetPin()">
+                <label>Email address
+                  <input name="resetEmail" type="email" [(ngModel)]="email" email required maxlength="254" autocomplete="email">
+                </label>
+                <button type="submit" [disabled]="emailForm.invalid || busy()">Send PIN</button>
+              </form>
+              <button type="button" class="text-button" (click)="setAuthMode('recovery')" [disabled]="busy()">Use a recovery code</button>
+            }
+            @case ('pin') {
+              <p class="muted">Enter the six-digit PIN for {{ email.trim() }}. It expires after 10 minutes.</p>
+              <form #pinForm="ngForm" (ngSubmit)="verifyResetPin()">
+                <label>6-digit PIN
+                  <input name="resetPin" [(ngModel)]="resetPin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+                         autocomplete="one-time-code" required>
+                </label>
+                <button type="submit" [disabled]="pinForm.invalid || busy()">Verify PIN</button>
+              </form>
+              <div class="auth-actions">
+                <button type="button" class="text-button" (click)="sendResetPin()" [disabled]="busy()">Resend PIN</button>
+                <button type="button" class="text-button" (click)="setAuthMode('reset')" [disabled]="busy()">Change email</button>
+              </div>
+              <p class="field-hint">Wait one minute before requesting another PIN.</p>
+            }
+            @case ('password') {
+              <form #passwordForm="ngForm" (ngSubmit)="completePasswordReset()">
+                <label>New password
+                  <input name="newPassword" type="password" [(ngModel)]="password" required
+                         minlength="8" maxlength="72" autocomplete="new-password">
+                </label>
+                <label>Confirm new password
+                  <input name="confirmPassword" type="password" [(ngModel)]="confirmPassword" required
+                         maxlength="72" autocomplete="new-password">
+                </label>
+                <p class="field-hint">Use at least 8 characters.</p>
+                @if (confirmPassword && password !== confirmPassword) {
+                  <p class="alert error" role="status">The passwords do not match.</p>
+                }
+                <button type="submit" [disabled]="passwordForm.invalid || password !== confirmPassword || busy()">Set password</button>
+              </form>
+              <button type="button" class="text-button" (click)="setAuthMode('reset')" [disabled]="busy()">Start over</button>
+            }
+          }
+        } @else {
+          <form #accountForm="ngForm"
+                (ngSubmit)="authMode() === 'login' ? signIn(email, password) : submitAccount()">
+            <label>Email address
+              <input name="email" type="email" [(ngModel)]="email" email required maxlength="254"
+                     autocomplete="username" spellcheck="false">
             </label>
-          }
-          <label>{{ authMode() === 'reset' ? 'New password' : 'Password' }}
-            <input name="password" type="password" [(ngModel)]="password" required maxlength="72"
-                   [minlength]="authMode() === 'login' ? 1 : 15"
-                   [attr.autocomplete]="authMode() === 'login' ? 'current-password' : 'new-password'">
-          </label>
-          @if (authMode() !== 'login') {
-            <p class="field-hint">Use at least 15 characters for your password.</p>
-          }
-          <button type="submit" [disabled]="accountForm.invalid || busy()">
-            {{ authMode() === 'login' ? 'Sign in' : authMode() === 'register' ? 'Create account' : 'Set password' }}
-          </button>
-        </form>
+            @if (authMode() === 'activate' || authMode() === 'recovery') {
+              <label>{{ authMode() === 'activate' ? 'Activation code' : 'Recovery code' }}
+                <input name="recoveryCode" [(ngModel)]="recoveryCode" required minlength="43" maxlength="43"
+                       autocomplete="off" spellcheck="false">
+              </label>
+            }
+            <label>{{ authMode() === 'activate' || authMode() === 'recovery' ? 'New password' : 'Password' }}
+              <input name="password" type="password" [(ngModel)]="password" required maxlength="72"
+                     [minlength]="authMode() === 'login' ? 1 : 8"
+                     [attr.autocomplete]="authMode() === 'login' ? 'current-password' : 'new-password'">
+            </label>
+            @if (authMode() !== 'login') {
+              <p class="field-hint">Use at least 8 characters for your password.</p>
+            }
+            <button type="submit" [disabled]="accountForm.invalid || busy()">
+              {{ authMode() === 'login' ? 'Sign in' : authMode() === 'register' ? 'Create account' : 'Set password' }}
+            </button>
+          </form>
+        }
         @if (authMode() === 'login') {
           <div class="auth-actions">
+            <button type="button" class="text-button" (click)="setAuthMode('reset')" [disabled]="busy()">Forgot password?</button>
             <button type="button" class="text-button" (click)="setAuthMode('register')" [disabled]="busy()">Create an account</button>
-            <button type="button" class="text-button" (click)="setAuthMode('reset')" [disabled]="busy()">Reset password or activate account</button>
+            <button type="button" class="text-button" (click)="setAuthMode('activate')" [disabled]="busy()">Activate officer account</button>
           </div>
         } @else {
           <button type="button" class="text-button" (click)="setAuthMode('login')" [disabled]="busy()">Back to sign in</button>
