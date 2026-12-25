@@ -49,6 +49,8 @@ If the panel asks why REST was enough, explain that each step commits before the
 
 ## Feature flows
 
+Open the [individual feature flowcharts](feature-flowcharts.md) to show the steps and decision branches visually.
+
 Each row gives the starting point, the clicks to show, and the expected result in the current app. In the interview, identify the features you added after the assessment sprint.
 
 ### Account access and security
