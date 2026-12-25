@@ -71,7 +71,7 @@ The officer signs in again to receive the new role. Staff administration can inv
 
 ## Walk through a claim
 
-The [business rules guide](doc/business-rules.md) explains the claim lifecycle and dashboard figures, with a short interview demo. The [feature flowcharts](doc/feature-flowcharts.md) show the steps and decisions for each feature.
+The [business rules guide](doc/business-rules.md) includes the claim lifecycle, dashboard rules, a short interview demo, and a flowchart for each feature.
 
 1. As a claimant, report a motor incident with an estimated loss of MYR 1,250 and optionally attach evidence. If staff has added a policy for you, you can select it when filing.
 2. As an officer, open **Overview** to see the status counts and outstanding exposure. Open **Needs my action**, pick the incident from **Unassigned claims**, assign it to yourself, and request a repair estimate.

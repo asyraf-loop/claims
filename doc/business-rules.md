@@ -49,50 +49,352 @@ If the panel asks why REST was enough, explain that each step commits before the
 
 ## Feature flows
 
-Open the [individual feature flowcharts](feature-flowcharts.md) to show the steps and decision branches visually.
+Each feature pairs a flowchart with the steps to demonstrate and the result to expect. In the interview, identify the features you added after the assessment sprint.
 
-Each row gives the starting point, the clicks to show, and the expected result in the current app. In the interview, identify the features you added after the assessment sprint.
+- [Account access and security](#account-access-and-security)
+- [Filing, review, and decisions](#filing-review-and-decisions)
+- [Officer reporting](#officer-reporting)
+- [Staff administration, policy, and payment](#staff-administration-policy-and-payment)
 
 ### Account access and security
 
-| Feature | Flow | Expected result |
-| --- | --- | --- |
-| Claimant registration | From **Sign in**, select **Create an account**. Enter an email and password, select **Create account**, and save the recovery code shown. | **Continue to sign in** takes the claimant back to the sign-in form. |
-| Sign in and sign out | Enter the account email and password, then select **Sign in**. Select **Sign out** when finished. | The workspace menu matches the user's role. The header shows the email and role. Signing out ends the session. |
-| Password reset | From **Sign in**, select **Reset password or activate account**. Enter the email, saved recovery code, and new password. Select **Set password** and save the replacement code. | The new password works, the old recovery code is invalid, and prior sessions are revoked. |
-| Email verification | While signed in, open **Account security** → **Send verification code**. Enter the code from the email and select **Verify email**. | The page shows **Verified for** the account email. This flow requires an SMTP connection. |
-| Officer MFA | Open **Account security**, enter the current password, and select **Set up authenticator**. Add the displayed key to a time-based authenticator app and submit its six-digit code with **Enable authenticator**. | On the next sign-in, the officer enters a fresh code and selects **Verify authenticator** to reach the workspace. |
+#### 1. Claimant registration
+
+```mermaid
+flowchart TD
+    A["Select Create an account"] --> B["Enter email and password"]
+    B --> C["Select Create account"] --> D{"Account created?"}
+    D -->|Yes| E["Save the recovery code"] --> F["Continue to sign in"]
+    D -->|No| G["Review the error and correct the form"] --> B
+```
+
+**Steps** · From **Sign in**, select **Create an account**. Enter an email and password, select **Create account**, and save the recovery code shown.
+
+**Expected result** · **Continue to sign in** takes the claimant back to the sign-in form.
+
+#### 2. Sign in and sign out
+
+```mermaid
+flowchart TD
+    A["Enter email and password"] --> B{"Credentials accepted?"}
+    B -->|No| C["Show sign-in error"] --> A
+    B -->|Yes| D{"Account security step required?"}
+    D -->|Yes| E["Complete email verification or authenticator checks as prompted"] --> F
+    D -->|No| F["Open workspace with the user's email, role, and menu"]
+    F --> G["Select Sign out"] --> H["End the session and return to sign-in"]
+```
+
+**Steps** · Enter the account email and password, then select **Sign in**. Select **Sign out** when finished.
+
+**Expected result** · The workspace menu matches the user's role. The header shows the email and role. Signing out ends the session.
+
+#### 3. Password reset
+
+```mermaid
+flowchart TD
+    A["Select Reset password or activate account"] --> B["Enter email, saved recovery code, and new password"]
+    B --> C["Select Set password"] --> D{"Reset accepted?"}
+    D -->|No| E["Check the email, code, and password"] --> B
+    D -->|Yes| F["Old code and prior sessions become invalid"]
+    F --> G["Save the replacement code"] --> H["Sign in with the new password"]
+```
+
+**Steps** · From **Sign in**, select **Reset password or activate account**. Enter the email, saved recovery code, and new password. Select **Set password** and save the replacement code.
+
+**Expected result** · The new password works, the old recovery code is invalid, and prior sessions are revoked.
+
+#### 4. Email verification
+
+```mermaid
+flowchart TD
+    A["Open Account security"] --> B{"Email delivery configured?"}
+    B -->|No| C["Page shows delivery is unavailable"]
+    B -->|Yes| D["Select Send verification code"] --> E["Enter code from the email and select Verify email"]
+    E --> F{"Code valid and unused?"}
+    F -->|Yes| G["Email address is marked verified"]
+    F -->|No| H["Check the code or request a new one"]
+```
+
+**Steps** · While signed in, open **Account security** → **Send verification code**. Enter the code from the email and select **Verify email**.
+
+**Expected result** · The page shows **Verified for** the account email. This flow requires an SMTP connection.
+
+#### 5. Officer MFA
+
+```mermaid
+flowchart TD
+    A["Officer opens Account security"] --> B{"Authenticator configured on the server?"}
+    B -->|No| C["Page shows setup is unavailable"]
+    B -->|Yes| D["Enter current password and select Set up authenticator"]
+    D --> E["Add setup key to a time-based authenticator app"]
+    E --> F["Enter six-digit code and select Enable authenticator"]
+    F --> G{"Code accepted?"}
+    G -->|No| H["Check the setup key and use a fresh code"] --> F
+    G -->|Yes| I["Authenticator is active"] --> J["On next sign-in, enter a fresh code and select Verify authenticator"]
+    J --> K["Workspace opens after verification and any required email check"]
+```
+
+**Steps** · Open **Account security**, enter the current password, and select **Set up authenticator**. Add the displayed key to a time-based authenticator app and submit its six-digit code with **Enable authenticator**.
+
+**Expected result** · On the next sign-in, the officer enters a fresh code and selects **Verify authenticator** to reach the workspace.
 
 ### Filing, review, and decisions
 
-| Feature | Flow | Expected result |
-| --- | --- | --- |
-| File and track a claim | As a claimant, open **Report incident**, enter the claim details, and select **Submit claim**. Later, open it from **My claims**. | The claim has a reference, starts as **Submitted**, and appears in the officer queue. The claimant can check its status and history. |
-| Evidence at filing or reply | Before selecting **Submit claim** or sending a reply, select a file in **Attach evidence (optional)**. To review it, open the claim and select **Download** next to the file name in **Claim history**. | The attachment stays with the submission or reply that added it. |
-| Pick up a claim | As an officer, open **Needs my action** → **Unassigned claims**, select the claim, and choose **Assign to me**. | The claim moves to **In review**, shows its assignee, and leaves the unassigned list. |
-| Request and provide information | As the assigned officer, select **Request information**, enter a note, and select **Send**. As the claimant, open the claim, select **Provide information**, enter a reply, and select **Send**. | The claim moves to **Awaiting information** and then back to **In review**. The assigned officer can open the reply from **New replies on my claims** and jump to that history entry. |
-| Settle or reject | As the assigned officer, select **Record decision**. Choose **Settle** and enter an approved amount, or choose **Reject**. Enter a reason and select **Save decision**. | The claim closes as **Settled** or **Rejected**, its estimated loss leaves open exposure, and the claimant receives a decision notification. |
-| Notifications | After an information request or decision, sign in as the claimant and open **Notifications**. Select the matching item. | The claim opens, and the item is marked read. |
+#### 6. File and track a claim
+
+```mermaid
+flowchart TD
+    A["Claimant opens Report incident"] --> B["Enter claim details and add optional evidence or an owned policy"]
+    B --> C["Select Submit claim"] --> D{"Submission accepted?"}
+    D -->|No| E["Review the error and correct the submission"] --> B
+    D -->|Yes| F["Assign a reference and create an unassigned Submitted claim"]
+    F --> G["Claimant tracks status and history from My claims"]
+    F --> H["Officer sees the claim in the queue"]
+```
+
+**Steps** · As a claimant, open **Report incident**, enter the claim details, and select **Submit claim**. Later, open it from **My claims**.
+
+**Expected result** · The claim has a reference, starts as **Submitted**, and appears in the officer queue. The claimant can check its status and history.
+
+#### 7. Evidence at filing or reply
+
+```mermaid
+flowchart TD
+    A["File a claim or reply to an information request"] --> B{"Evidence selected?"}
+    B -->|No| C["Submit without a file"]
+    B -->|Yes| D["Choose a PDF, PNG, or JPEG up to 5 MB"]
+    D --> E{"Attachment passes validation?"}
+    E -->|No| F["Correct or remove the file before proceeding"] --> B
+    E -->|Yes| G["Save the attachment with the submission or reply"]
+    G --> H["Claim owner or officer opens Claim history and downloads the file"]
+```
+
+**Steps** · Before selecting **Submit claim** or sending a reply, select a file in **Attach evidence (optional)**. To review it, open the claim and select **Download** next to the file name in **Claim history**.
+
+**Expected result** · The attachment stays with the submission or reply that added it.
+
+#### 8. Pick up a claim
+
+```mermaid
+flowchart TD
+    A["Officer opens Needs my action"] --> B["Select a claim under Unassigned claims"]
+    B --> C["Select Assign to me"] --> D{"Assignment succeeds?"}
+    D -->|Yes| E["Claim enters In review and leaves the unassigned list"]
+    D -->|No| F["Refresh and check the latest assignment"]
+```
+
+**Steps** · As an officer, open **Needs my action** → **Unassigned claims**, select the claim, and choose **Assign to me**.
+
+**Expected result** · The claim moves to **In review**, shows its assignee, and leaves the unassigned list.
+
+#### 9. Request and provide information
+
+```mermaid
+flowchart TD
+    A["Assigned officer opens an In review claim"] --> B["Select Request information, write a note, and send"]
+    B --> C["Claim moves to Awaiting information and claimant is notified"]
+    C --> D["Claimant opens the claim and selects Provide information"]
+    D --> E["Send a reply with an optional attachment"]
+    E --> F["Claim returns to In review"]
+    F --> G["Officer opens the reply from New replies on my claims"]
+```
+
+**Steps** · As the assigned officer, select **Request information**, enter a note, and select **Send**. As the claimant, open the claim, select **Provide information**, enter a reply, and select **Send**.
+
+**Expected result** · The claim moves to **Awaiting information** and then back to **In review**. The assigned officer can open the reply from **New replies on my claims** and jump to that history entry.
+
+#### 10. Settle or reject
+
+```mermaid
+flowchart TD
+    A["Assigned officer selects Record decision on an In review claim"] --> B{"Decision?"}
+    B -->|Settle| C["Enter a positive approved amount within any policy cap"]
+    B -->|Reject| D["Choose Reject"]
+    C --> E["Enter the reason and select Save decision"]
+    D --> E
+    E --> F{"Decision accepted?"}
+    F -->|No| G["Review the error before retrying"]
+    F -->|Yes| H["Close as Settled or Rejected and write to history"]
+    H --> I["Remove estimated loss from open exposure and notify claimant"]
+```
+
+**Steps** · As the assigned officer, select **Record decision**. Choose **Settle** and enter an approved amount, or choose **Reject**. Enter a reason and select **Save decision**.
+
+**Expected result** · The claim closes as **Settled** or **Rejected**, its estimated loss leaves open exposure, and the claimant receives a decision notification.
+
+#### 11. Notifications
+
+```mermaid
+flowchart TD
+    A["Officer requests information or records a decision"] --> B["Create an unread notification for the claim owner"]
+    B --> C["Claimant opens Notifications"] --> D["Select the matching notification"]
+    D --> E["Open the claim and mark the notification read"]
+```
+
+**Steps** · After an information request or decision, sign in as the claimant and open **Notifications**. Select the matching item.
+
+**Expected result** · The claim opens, and the item is marked read.
 
 ### Officer reporting
 
-| Feature | Flow | Expected result |
-| --- | --- | --- |
-| Overview | Open **Overview** and check the status cards, **Outstanding exposure**, and **Open workload**. Use **Refresh** if the other role just acted. | You can see current claim counts, exposure by currency, and open work by officer. |
-| Search the queue | Open **Claims queue** and search by reference, type, or description. Choose a status if needed, then open a row. | The filtered list leads to the selected claim and its history. |
-| Chart drill-down | Open **Claim amounts**, choose the incident-date range and currency, select **Apply filters**, and select a bar. | The chart shows matching estimated losses. The bar opens that claim's detail. |
-| Team performance | Open **Team performance**, enter **Filed from** and **Filed through**, and select **Apply dates**. | The report groups claims by filing date in UTC and shows average time from filing to first assignment and to decision, plus the current age of open claims. |
+#### 12. Overview
+
+```mermaid
+flowchart TD
+    A["Officer opens Overview"] --> B["Load current claim summary"]
+    B --> C["Show status counts and unassigned claims"]
+    B --> D["Show open workload by officer"]
+    B --> E["Sum estimated loss for open claims by currency"]
+    F["Select Refresh after activity in another session"] --> B
+```
+
+**Steps** · Open **Overview** and check the status cards, **Outstanding exposure**, and **Open workload**. Use **Refresh** if the other role just acted.
+
+**Expected result** · You can see current claim counts, exposure by currency, and open work by officer.
+
+#### 13. Search the queue
+
+```mermaid
+flowchart TD
+    A["Officer opens Claims queue"] --> B["Search by reference, type, or description and optionally filter by status"]
+    B --> C{"Matching claims?"}
+    C -->|Yes| D["Select a row to open the claim and history"]
+    C -->|No| E["Adjust or clear the filters"] --> B
+```
+
+**Steps** · Open **Claims queue** and search by reference, type, or description. Choose a status if needed, then open a row.
+
+**Expected result** · The filtered list leads to the selected claim and its history.
+
+#### 14. Chart drill-down
+
+```mermaid
+flowchart TD
+    A["Officer opens Claim amounts"] --> B["Choose currency and incident date range"]
+    B --> C["Select Apply filters"] --> D{"Matching claims?"}
+    D -->|Yes| E["Show bars for matching estimated losses"] --> F["Select a bar to open that claim"]
+    D -->|No| G["Adjust the date range or currency"] --> B
+```
+
+**Steps** · Open **Claim amounts**, choose the incident-date range and currency, select **Apply filters**, and select a bar.
+
+**Expected result** · The chart shows matching estimated losses. The bar opens that claim's detail.
+
+#### 15. Team performance
+
+```mermaid
+flowchart TD
+    A["Officer opens Team performance"] --> B["Set Filed from and Filed through"]
+    B --> C["Select Apply dates"] --> D["Select claims by filing date in UTC"]
+    D --> E["Show filed count and average elapsed time to first assignment and decision"]
+    D --> F["Group currently open claims into age bands"]
+```
+
+**Steps** · Open **Team performance**, enter **Filed from** and **Filed through**, and select **Apply dates**.
+
+**Expected result** · The report groups claims by filing date in UTC and shows average time from filing to first assignment and to decision, plus the current age of open claims.
 
 ### Staff administration, policy, and payment
 
-| Feature | Flow | Expected result |
-| --- | --- | --- |
-| Invite and activate an officer | As a staff administrator, open **Staff administration**, enter the officer's email and optional team, and select **Create invitation**. Share the activation code privately. The invited officer opens **Reset password or activate account**, enters the email and activation code, and sets a password. | The activation code expires after 24 hours. After activation, the officer saves the new recovery code and can sign in. |
-| Manage the roster | In **Staff administration** → **Officer roster**, edit an officer's team and select **Save team**. To remove an active non-admin officer's access, select **Deactivate** and confirm. | The new team label appears in the roster. A deactivated officer loses access, and their open claims can be reassigned. |
-| Reassign an open claim | As a staff administrator, open the claim in **Claims queue**, choose an active officer under **Assign to officer**, and select **Update assignment**. An officer can also select **Take over claim** when the previous assignee is inactive. | The assignee changes, the review stage is preserved on an in-progress claim, and the assignment appears in the history. |
-| Create and apply a policy | As a staff administrator, open **Policy management**, fill in the claimant's email and policy terms, and select **Save policy**. As that claimant, choose the policy under **Report incident** and submit the claim. | **Policy coverage** displays the assessment and maximum payable. The incident date, type, and currency must match for positive coverage. The cap is the lesser of the policy limit and the estimate after the deductible, floored at zero. |
-| Record a finance-issued payment | After finance issues payment, open the settled claim as a staff administrator. Under **Settlement payment**, enter the paid amount, date, and reference, and choose **Record external payment**. | The amount must match the approved settlement. The claimant can see the recorded payment date. Repeating the same payment details creates no duplicate. |
-| Run a Stripe test transfer | With Stripe test credentials configured, open a settled claim as a staff administrator. Enter a Stripe test connected account and select **Run Stripe test transfer**. | The staff view shows a test transfer reference. The external payment status is independent of the test transfer. |
+#### 16. Invite and activate an officer
+
+```mermaid
+flowchart TD
+    A["Staff administrator opens Staff administration"] --> B["Enter officer email and optional team, then select Create invitation"]
+    B --> C["Share the 24-hour activation code privately"]
+    C --> D["Invitee opens Reset password or activate account"]
+    D --> E["Enter email and activation code, then set a password"]
+    E --> F{"Activation accepted?"}
+    F -->|No| G["Check the invitation details with the administrator"]
+    F -->|Yes| H["Save the recovery code and sign in as an officer"]
+```
+
+**Steps** · As a staff administrator, open **Staff administration**, enter the officer's email and optional team, and select **Create invitation**. Share the activation code privately. The invited officer opens **Reset password or activate account**, enters the email and activation code, and sets a password.
+
+**Expected result** · The activation code expires after 24 hours. After activation, the officer saves the new recovery code and can sign in.
+
+#### 17. Manage the roster
+
+```mermaid
+flowchart TD
+    A["Staff administrator opens Officer roster"] --> B{"What needs to change?"}
+    B -->|Team label| C["Edit Team and select Save team"] --> D["Updated team appears in the roster"]
+    B -->|Account access| E["Select Deactivate for an active non-admin officer"]
+    E --> F{"Confirm deactivation?"}
+    F -->|No| A
+    F -->|Yes| G["Officer loses access and open claims can be reassigned"]
+```
+
+**Steps** · In **Staff administration** → **Officer roster**, edit an officer's team and select **Save team**. To remove an active non-admin officer's access, select **Deactivate** and confirm.
+
+**Expected result** · The new team label appears in the roster. A deactivated officer loses access, and their open claims can be reassigned.
+
+#### 18. Reassign an open claim
+
+```mermaid
+flowchart TD
+    A["Open the claim in Claims queue"] --> B{"Who takes action?"}
+    B -->|Staff administrator| C["Choose an active officer and select Update assignment"]
+    B -->|Officer with an inactive previous assignee| D["Select Take over claim"]
+    C --> E["Update assignee and record the assignment in history"]
+    D --> E
+    E --> F["Existing review or awaiting-information stage is preserved"]
+```
+
+**Steps** · As a staff administrator, open the claim in **Claims queue**, choose an active officer under **Assign to officer**, and select **Update assignment**. An officer can also select **Take over claim** when the previous assignee is inactive.
+
+**Expected result** · The assignee changes, the review stage is preserved on an in-progress claim, and the assignment appears in the history.
+
+#### 19. Create and apply a policy
+
+```mermaid
+flowchart TD
+    A["Staff administrator opens Policy management"] --> B["Enter the claimant email and policy terms, then select Save policy"]
+    B --> C["Claimant selects the owned policy when filing"]
+    C --> D{"Incident date, claim type, and currency match?"}
+    D -->|No| E["Show the coverage finding and a zero maximum payable"]
+    D -->|Yes| F["Subtract deductible from estimate, floor at zero, and apply policy limit"]
+    F --> G["Show the assessment and maximum payable"]
+    E --> H["Apply the calculated cap when the officer enters a settlement"]
+    G --> H
+```
+
+**Steps** · As a staff administrator, open **Policy management**, fill in the claimant's email and policy terms, and select **Save policy**. As that claimant, choose the policy under **Report incident** and submit the claim.
+
+**Expected result** · **Policy coverage** displays the assessment and maximum payable. The incident date, type, and currency must match for positive coverage. The cap is the lesser of the policy limit and the estimate after the deductible, floored at zero.
+
+#### 20. Record a finance-issued payment
+
+```mermaid
+flowchart TD
+    A["Finance has issued payment for a settled claim"] --> B["Staff administrator opens Settlement payment"]
+    B --> C["Enter amount, date, and reference, then select Record external payment"]
+    C --> D{"Amount matches the approved settlement?"}
+    D -->|No| E["Check the payment against the settlement"] --> C
+    D -->|Yes| F{"Payment record accepted?"}
+    F -->|Yes| G["Show the recorded payment date to the claimant"]
+    F -->|No| H["Check for conflicting payment details or reference"]
+```
+
+**Steps** · After finance issues payment, open the settled claim as a staff administrator. Under **Settlement payment**, enter the paid amount, date, and reference, and choose **Record external payment**.
+
+**Expected result** · The amount must match the approved settlement. The claimant can see the recorded payment date. Repeating the same payment details creates no duplicate.
+
+#### 21. Run a Stripe test transfer
+
+```mermaid
+flowchart TD
+    A["Staff administrator opens a settled claim"] --> B{"Stripe test integration configured?"}
+    B -->|No| C["Test transfer form is unavailable"]
+    B -->|Yes| D["Enter a Stripe test connected account"]
+    D --> E["Select Run Stripe test transfer"] --> F{"Test transfer confirmed?"}
+    F -->|Yes| G["Show the test reference to staff"]
+    F -->|No| H["Review the error and check the test transfer before retrying"]
+```
+
+**Steps** · With Stripe test credentials configured, open a settled claim as a staff administrator. Enter a Stripe test connected account and select **Run Stripe test transfer**.
+
+**Expected result** · The staff view shows a test transfer reference. The external payment status is independent of the test transfer.
 
 For the demo claim, a MYR 1,250 estimate with a MYR 150 deductible gives a MYR 1,100 maximum payable if the policy limit allows it.
 
