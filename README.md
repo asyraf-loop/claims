@@ -71,6 +71,8 @@ The officer signs in again to receive the new role. Staff administration can inv
 
 ## Walk through a claim
 
+The [business rules guide](doc/business-rules.md) explains the claim lifecycle, dashboard figures, and a short interview demo.
+
 1. As a claimant, report a motor incident with an estimated loss of MYR 1,250 and optionally attach evidence. If staff has added a policy for you, you can select it when filing.
 2. As an officer, open **Overview** to see the status counts and outstanding exposure. Open **Needs my action**, pick the incident from **Unassigned claims**, assign it to yourself, and request a repair estimate.
 3. As the claimant, open the request from **Notifications**, select **Provide information**, and attach a synthetic repair estimate as a PDF, PNG, or JPEG up to 5 MB. You can also send a text-only response.
