@@ -118,7 +118,6 @@
           <div class="auth-actions">
             <button type="button" class="text-button" (click)="setAuthMode('reset')" [disabled]="busy()">Forgot password?</button>
             <button type="button" class="text-button" (click)="setAuthMode('register')" [disabled]="busy()">Create an account</button>
-            <button type="button" class="text-button" (click)="setAuthMode('activate')" [disabled]="busy()">Activate officer account</button>
           </div>
         } @else {
           <button type="button" class="text-button" (click)="setAuthMode('login')" [disabled]="busy()">Back to sign in</button>
@@ -312,7 +311,8 @@
           </form>
           @if (activation(); as invite) {
             <div class="action-form">
-              <p>Give this code to {{ invite.email }} privately. It expires in 24 hours.</p>
+              <p>Share the link and code with {{ invite.email }} privately. The code expires in 24 hours.</p>
+              <label>Activation link <input [value]="activationLink.href" readonly></label>
               <label>Activation code <input [value]="invite.code" autocomplete="off" readonly></label>
               <button type="button" class="outline" (click)="activation.set(null)">Hide code</button>
             </div>

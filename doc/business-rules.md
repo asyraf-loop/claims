@@ -302,15 +302,15 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["Staff administrator opens Staff administration"] --> B["Enter officer email and optional team, then select Create invitation"]
-    B --> C["Share the 24-hour activation code privately"]
-    C --> D["Invitee selects Activate officer account"]
+    B --> C["Share the activation link and 24-hour code privately"]
+    C --> D["Invitee opens the activation link"]
     D --> E["Enter email and activation code, then set a password"]
     E --> F{"Activation accepted?"}
     F -->|No| G["Check the invitation details with the administrator"]
     F -->|Yes| H["Save the recovery code and sign in as an officer"]
 ```
 
-**Steps** · As a staff administrator, open **Staff administration**, enter the officer's email and optional team, and select **Create invitation**. Share the activation code privately. The invited officer opens **Activate officer account**, enters the email and activation code, and sets a password.
+**Steps** · As a staff administrator, open **Staff administration**, enter the officer's email and optional team, and select **Create invitation**. Share the activation link and code privately. The invited officer opens the link, enters the email and activation code, and sets a password.
 
 **Expected result** · The activation code expires after 24 hours. After activation, the officer saves the new recovery code and can sign in.
 

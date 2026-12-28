@@ -38,7 +38,7 @@ See the [deployment guide](doc/deployment.md) for running Claims Desk on an Ubun
 | Role | How to get access |
 | --- | --- |
 | Claimant | Select **Create an account**, enter an email and password, and save the recovery code shown after registration. |
-| Claims officer | Use the email and private activation code supplied by the administrator. Select **Activate officer account** to set a password. |
+| Claims officer | If you receive an invitation, open its activation link and use the email and private code to set your password. |
 
 Use your email and password to sign in. New passwords need at least 8 characters. To reset a password, select **Forgot password?**, enter your email, then enter the six-digit PIN sent to that address. Confirm your new password and sign in again. When SMTP is unavailable, **Use a recovery code** accepts the backup code you saved after registration, activation, or a previous reset.
 
@@ -70,7 +70,7 @@ java -jar target/claims-0.1.0.jar \
   --activation-file=data/officer-activation.txt
 ```
 
-The provisioning command writes a one-time activation code to an owner-only file. The code expires after 24 hours. Start the backend, open **Activate officer account**, enter `officer@claims.example` and the code, then set your password. Save the replacement recovery code privately and remove the activation file after use.
+The provisioning command writes a one-time activation code to an owner-only file. The code expires after 24 hours. Start the backend, open the [officer activation page](http://127.0.0.1:4200/#activate-officer), enter `officer@claims.example` and the code, then set your password. Save the replacement recovery code privately and remove the activation file after use.
 
 If `backend/data/officer-activation.txt` already exists in your local workspace, use the code in that file for first-time activation. If you have already activated the account, sign in with the password you set.
 

@@ -91,7 +91,8 @@ class ClaimsApp {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
-  readonly authMode = signal<AuthMode>('login');
+  readonly activationLink = new URL('/#activate-officer', window.location.origin);
+  readonly authMode = signal<AuthMode>(window.location.hash === this.activationLink.hash ? 'activate' : 'login');
   readonly authTitles: Record<AuthMode, string> = {
     login: 'Sign in', register: 'Create a claimant account', reset: 'Reset password',
     activate: 'Activate officer account', recovery: 'Reset with a recovery code',
@@ -196,6 +197,11 @@ class ClaimsApp {
   }
 
   setAuthMode(mode: AuthMode) {
+    if (mode !== 'activate' && window.location.hash === this.activationLink.hash) {
+      const url = new URL(window.location.href);
+      url.hash = '';
+      window.history.replaceState(null, '', url);
+    }
     this.authMode.set(mode);
     this.issuedRecovery.set('');
     this.resetStep.set('email');

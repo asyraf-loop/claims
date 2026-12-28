@@ -77,7 +77,7 @@ sudo -u claims /usr/bin/java -jar /opt/claims/current/claims.jar \
   --activation-file=/var/lib/claims/officer-activation.txt
 ```
 
-After HTTPS is ready, the officer uses **Activate officer account** with their email and activation code. The code expires after 24 hours or on first use. Send it privately, remove the activation file after use, and ask the officer to save the replacement recovery code. Public registration creates claimant accounts.
+After HTTPS is ready, share your site URL with `/#activate-officer` and give the officer their activation code privately. The officer opens that link and enters their email and code to set a password. The code expires after 24 hours or on first use. Remove the activation file after use and ask the officer to save the replacement recovery code. Public registration creates claimant accounts.
 
 ## 4. Run Spring Boot with systemd
 
