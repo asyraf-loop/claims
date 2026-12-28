@@ -8,6 +8,8 @@ Claims Desk is a local application for motor and property claims. Claimants repo
 | Officer | Review an action queue, download evidence, see coverage terms, record decisions, and report team assignment times, decision times, and open-claim age. |
 | Staff administrator | Invite and deactivate officers, manage team labels, reassign open claims, add claimant policies, and record external payments or run Stripe test transfers. |
 
+The [technology stack guide](doc/technology-stack.md) explains what the app uses, where each part lives, and how the components fit together.
+
 ## Run locally
 
 Install Java 21, Maven 3.9, and Node.js 24.15 or later in the 24.x line with npm. Run these commands in separate terminals from the repository root.
@@ -38,7 +40,8 @@ See the [deployment guide](doc/deployment.md) for running Claims Desk on an Ubun
 | Role | How to get access |
 | --- | --- |
 | Claimant | Select **Create an account**, enter an email and password, and save the recovery code shown after registration. |
-| Claims officer | If you receive an invitation, open its activation link and use the email and private code to set your password. |
+| Claims officer | Sign in with your email after setting a password from an invitation or through local provisioning. |
+| Staff administrator | Sign in as an officer who has been granted staff administration access. |
 
 Use your email and password to sign in. New passwords need at least 8 characters. To reset a password, select **Forgot password?**, enter your email, then enter the six-digit PIN sent to that address. Confirm your new password and sign in again. When SMTP is unavailable, **Use a recovery code** accepts the backup code you saved after registration, activation, or a previous reset.
 
@@ -72,7 +75,7 @@ java -jar target/claims-0.1.0.jar \
 
 The provisioning command writes a one-time activation code to an owner-only file. The code expires after 24 hours. Start the backend, open the [officer activation page](http://127.0.0.1:4200/#activate-officer), enter `officer@claims.example` and the code, then set your password. Save the replacement recovery code privately and remove the activation file after use.
 
-If `backend/data/officer-activation.txt` already exists in your local workspace, use the code in that file for first-time activation. If you have already activated the account, sign in with the password you set.
+Use the activation code from the current provisioning run. Once you set a password, sign in with your email and password.
 
 Grant staff administration to an existing officer from the same directory and with the backend stopped:
 
@@ -82,7 +85,14 @@ java -jar target/claims-0.1.0.jar \
   --grant-staff-admin=officer@claims.example
 ```
 
-The officer signs in again to receive the new role. Staff administration can invite other officers. Share activation codes privately.
+The officer signs in again to see **Staff administration**.
+
+### Invite and activate an officer
+
+1. As a staff administrator, open **Staff administration**, enter the new officer's email and optional team, and select **Create invitation**.
+2. Copy the activation link and code displayed in the app and share them privately with the officer. Invitations are shared manually. SMTP delivers password reset PINs and email verification codes.
+3. The officer opens the link, enters their email and code, and sets a password of at least eight characters. The code is single-use and expires after 24 hours.
+4. The officer saves the recovery code shown and returns to the main sign-in screen. An officer whose password was set with `--prompt-officer-password` can sign in directly.
 
 ## Walk through a claim
 
