@@ -46,6 +46,21 @@ Use your email and password to sign in. New passwords need at least 8 characters
 
 Provision the account from WSL or Linux. Run the command before starting the backend, or stop the backend first so it releases the H2 database file.
 
+To set the password yourself, run this in an interactive terminal:
+
+```bash
+cd backend
+mvn package
+java -jar target/claims-0.1.0.jar \
+  --spring.profiles.active=account-admin \
+  --officer-email=officer@claims.example \
+  --prompt-officer-password
+```
+
+Enter and confirm the password at the hidden prompts. Save the recovery code shown. A new or pending officer can then sign in directly. For an officer who already has a password, use **Forgot password?**.
+
+To issue a code so someone else can choose their own password, use the activation file:
+
 ```bash
 cd backend
 mvn package

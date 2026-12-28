@@ -75,6 +75,14 @@ class Accounts implements UserDetailsService {
                 OffsetDateTime.now(ZoneOffset.UTC).plusDays(1), team);
     }
 
+    String provisionOfficerWithPassword(String email, String password) {
+        String hash = newPasswordHash(password);
+        String recovery = recoveryCode();
+        int updated = passwordUpdate(email, hash, recovery, " and role = 'OFFICER' and activation_expires_at is not null")
+                .update();
+        return updated == 1 ? recovery : createAccount(email, hash, "OFFICER", null, null);
+    }
+
     private String createAccount(String email, String passwordHash, String role, OffsetDateTime expiry, String team) {
         String code = recoveryCode();
         try {
@@ -164,16 +172,19 @@ class Accounts implements UserDetailsService {
 
     private String changePassword(String email, String newPassword, String proof, String condition, String error) {
         String replacement = recoveryCode();
-        int changed = jdbc.sql(CHANGE_PASSWORD + condition)
-                .param("password", newPasswordHash(newPassword))
-                .param("replacement", digest(replacement))
-                .param("proof", digest(proof))
-                .param("email", normalize(email))
-                .update();
+        int changed = passwordUpdate(email, newPasswordHash(newPassword), replacement, condition)
+                .param("proof", digest(proof)).update();
         if (changed == 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error);
         }
         return replacement;
+    }
+
+    private JdbcClient.StatementSpec passwordUpdate(String email, String passwordHash, String replacement, String condition) {
+        return jdbc.sql(CHANGE_PASSWORD + condition)
+                .param("password", passwordHash)
+                .param("replacement", digest(replacement))
+                .param("email", normalize(email));
     }
 
     private static ResponseStatusException emailInUse() {
@@ -192,7 +203,7 @@ class Accounts implements UserDetailsService {
     }
 
     private String newPasswordHash(String password) {
-        if (password.codePointCount(0, password.length()) < MIN_PASSWORD_LENGTH) {
+        if (password.isBlank() || password.codePointCount(0, password.length()) < MIN_PASSWORD_LENGTH) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use at least 8 characters for your password.");
         }
         return passwords.encode(checkPassword(password));

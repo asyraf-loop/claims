@@ -55,6 +55,20 @@ sudo ln -sfnT "$claims_release" /opt/claims/current
 
 Run this once before starting the service. Replace `officer@example.com` with the officer's email. When adding an officer later, stop the backend first so the provisioning command has exclusive access to H2.
 
+If you will set the password yourself, run this in an interactive terminal:
+
+```bash
+sudo -u claims /usr/bin/java -jar /opt/claims/current/claims.jar \
+  --spring.profiles.active=account-admin \
+  --spring.datasource.url=jdbc:h2:file:/var/lib/claims/data/claims \
+  --officer-email=officer@example.com \
+  --prompt-officer-password
+```
+
+Enter and confirm a password of at least eight characters at the hidden prompts. Save the recovery code shown and sign in once the service is running. The command creates a new officer or finishes activation for a pending officer. An officer who already has a password uses the normal password reset flow.
+
+To let someone else choose their own password, issue them a private activation code:
+
 ```bash
 sudo -u claims /usr/bin/java -jar /opt/claims/current/claims.jar \
   --spring.profiles.active=account-admin \

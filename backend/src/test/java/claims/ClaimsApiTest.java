@@ -464,6 +464,31 @@ class ClaimsApiTest {
     }
 
     @Test
+    void offlinePasswordProvisioningCreatesAnActiveOfficerAndActivatesAPendingOfficer() throws Exception {
+        String newEmail = "direct-officer@example.test";
+        String pendingEmail = "pending-officer@example.test";
+        String password = "Desk1234";
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> accounts.provisionOfficerWithPassword(newEmail, "Desk123"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        accounts.provisionOfficerWithPassword(newEmail, password);
+        passwordLogin(anonymousSession(), newEmail, password).andExpect(status().isNoContent());
+
+        String activation = accounts.provisionOfficer(pendingEmail, "Motor");
+        var pending = accounts.loadUserByUsername(pendingEmail);
+        String recovery = accounts.provisionOfficerWithPassword(pendingEmail, password);
+        var active = accounts.loadUserByUsername(pendingEmail);
+        org.assertj.core.api.Assertions.assertThat(active.getUsername()).isEqualTo(pending.getUsername());
+        org.assertj.core.api.Assertions.assertThat(accounts.roster()).anyMatch(
+                officer -> officer.email().equals(pendingEmail) && !officer.activationPending() && "Motor".equals(officer.team()));
+        org.assertj.core.api.Assertions.assertThat(recovery).matches("[A-Za-z0-9_-]{43}").isNotEqualTo(activation);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> accounts.reset(pendingEmail, activation, "Wrong123"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> accounts.provisionOfficerWithPassword(pendingEmail, "Wrong123"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        passwordLogin(anonymousSession(), pendingEmail, password).andExpect(status().isNoContent());
+    }
+
+    @Test
     void expiredOfficerActivationCannotSetAPassword() throws Exception {
         String email = "expired@fixture.example";
         String code = accounts.provisionOfficer(email);
